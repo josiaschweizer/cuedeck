@@ -1,0 +1,40 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Xcode: Build-Ergebnisse
+build/
+DerivedData/
+*.xcarchive
+*.dSYM
+*.dSYM.zip
+*.ipa
+*.app
+
+# Xcode: persönliche Einstellungen (Fensterlayout, Breakpoints, Scheme-Auswahl)
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.xcresult
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/
+Package.resolved.lock
+
+# Editoren
+.vscode/
+.idea/
+*.swp
+*~
+
+# Testprojekte (enthalten Folien, gehören nicht ins Repo)
+*.cuedeck

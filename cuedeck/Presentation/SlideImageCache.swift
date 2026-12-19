@@ -1,0 +1,175 @@
+//
+//  SlideImageCache.swift
+//  cuedeck
+//
+//  Beamer und Referentenansicht zeigen fertige Bitmaps statt live gerenderter SVGs:
+//  Eine einzige, unsichtbare WKWebView rendert jede Folie einmal in Beamer-Auflösung (≈ 100–200 ms),
+//  danach ist der Folienwechsel nur noch eine Core-Animation-Überblendung ohne Rechenaufwand.
+//  Gecacht werden die zuletzt gebrauchten Folien; Nachbarn werden im Voraus gerendert.
+//
+
+import AppKit
+import OSLog
+import WebKit
+
+private let log = Logger(subsystem: "ch.josia.cuedeck", category: "SlideImageCache")
+
+final class SlideImageCache {
+    private var slides: [Data?]
+    /// Breite der Bitmaps in Pixeln (Beamer-Auflösung, auf 16:9 eingepasst).
+    private(set) var pixelWidth: Int
+    private let maxImages = 8
+
+    private var images: [Int: CGImage] = [:]
+    private var recent: [Int] = []
+    private var inFlight: [Int: Task<CGImage?, Never>] = [:]
+    private var tail: Task<Void, Never>?
+    private var generation = 0
+    private let snapshotter = SlideSnapshotter()
+
+    init(slides: [Data?], pixelWidth: Int) {
+        self.slides = slides
+        self.pixelWidth = max(pixelWidth, 640)
+    }
+
+    func cached(_ index: Int) -> CGImage? {
+        guard let image = images[index] else { return nil }
+        touch(index)
+        return image
+    }
+
+    /// Liefert die Bitmap einer Folie; rendert sie bei Bedarf (nacheinander, nie parallel).
+    func image(_ index: Int) async -> CGImage? {
+        if let image = cached(index) { return image }
+        guard slides.indices.contains(index), let data = slides[index] else { return nil }
+        if let running = inFlight[index] { return await running.value }
+
+        let gen = generation, width = pixelWidth, previous = tail
+        let task = Task { [snapshotter] () -> CGImage? in
+            await previous?.value
+            guard gen == self.generation else { return nil }
+            let start = CFAbsoluteTimeGetCurrent()
+            let image = await snapshotter.render(data, pixelWidth: width)
+            log.debug("Folie \(index + 1) gerendert in \(Int((CFAbsoluteTimeGetCurrent() - start) * 1000)) ms")
+            return image
+        }
+        inFlight[index] = task
+        tail = Task { _ = await task.value }
+
+        let image = await task.value
+        if gen == generation {
+            inFlight[index] = nil
+            if let image { store(image, at: index) }
+        }
+        return image
+    }
+
+    /// Nachbarfolien im Hintergrund vorbereiten, damit «weiter» sofort überblendet.
+    func prefetch(_ indices: [Int]) {
+        for index in indices where images[index] == nil && inFlight[index] == nil {
+            Task { _ = await image(index) }
+        }
+    }
+
+    /// Folien geändert (z. B. neu importiert): nur geänderte Bitmaps verwerfen.
+    func update(slides newSlides: [Data?]) {
+        guard newSlides != slides else { return }
+        for index in images.keys where !newSlides.indices.contains(index) || newSlides[index] != slides[index] {
+            images[index] = nil
+            recent.removeAll { $0 == index }
+        }
+        slides = newSlides
+        resetQueue()
+    }
+
+    /// Bildschirm geändert: neu in der passenden Auflösung rendern.
+    func update(pixelWidth newWidth: Int) {
+        let width = max(newWidth, 640)
+        guard width != pixelWidth else { return }
+        pixelWidth = width
+        images = [:]
+        recent = []
+        resetQueue()
+    }
+
+    func close() {
+        resetQueue()
+        images = [:]
+        snapshotter.close()
+    }
+
+    private func resetQueue() {
+        generation += 1
+        inFlight = [:]
+        tail = nil
+    }
+
+    private func store(_ image: CGImage, at index: Int) {
+        images[index] = image
+        touch(index)
+        while recent.count > maxImages {
+            images[recent.removeFirst()] = nil
+        }
+    }
+
+    private func touch(_ index: Int) {
+        recent.removeAll { $0 == index }
+        recent.append(index)
+    }
+}
+
+/// Unsichtbare WebView ausserhalb aller Bildschirme, die SVGs in Bitmaps rendert.
+final class SlideSnapshotter: NSObject, WKNavigationDelegate {
+    private let window: NSWindow
+    private let webView: WKWebView
+    private var loaded: CheckedContinuation<Void, Never>?
+
+    override init() {
+        let frame = NSRect(x: 0, y: 0, width: 1920, height: 1080)
+        window = NSWindow(contentRect: frame.offsetBy(dx: -40000, dy: -40000), styleMask: [.borderless],
+                          backing: .buffered, defer: false)
+        webView = WKWebView(frame: frame)
+        super.init()
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        window.isExcludedFromWindowsMenu = true
+        window.collectionBehavior = [.transient, .ignoresCycle]
+        window.contentView = webView
+        webView.navigationDelegate = self
+        window.orderFrontRegardless()
+    }
+
+    func render(_ data: Data, pixelWidth: Int) async -> CGImage? {
+        let html = """
+        <!doctype html><html><head><style>
+        html,body{margin:0;height:100%;background:#000;overflow:hidden}
+        img{width:100%;height:100%;object-fit:contain;display:block}
+        </style></head><body><img src="data:image/svg+xml;base64,\(data.base64EncodedString())"></body></html>
+        """
+        await withCheckedContinuation { continuation in
+            loaded?.resume()
+            loaded = continuation
+            webView.loadHTMLString(html, baseURL: nil)
+        }
+        let config = WKSnapshotConfiguration()
+        config.snapshotWidth = NSNumber(value: Double(pixelWidth) / max(window.backingScaleFactor, 1))
+        guard let image = try? await webView.takeSnapshot(configuration: config) else { return nil }
+        return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
+    func close() {
+        loaded?.resume()
+        loaded = nil
+        window.orderOut(nil)
+        window.close()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finishLoad() }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finishLoad() }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finishLoad() }
+
+    private func finishLoad() {
+        loaded?.resume()
+        loaded = nil
+    }
+}
