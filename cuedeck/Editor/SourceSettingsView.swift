@@ -91,6 +91,9 @@ struct SourceSettingsView: View {
                 Text("iPhone über USB").tag("usb")
                 Text("Fenster (z. B. AirPlay)").tag("window")
             }
+            if source.type != "window" {
+                devicePicker(slot: slot, index: index, source: source)
+            }
             LabeledContent(source.type == "window" ? "Fenster enthält" : "Gerätename enthält") {
                 CommitTextField(
                     title: "Suche", text: source.match ?? "",
@@ -100,17 +103,35 @@ struct SourceSettingsView: View {
                 }
                 .labelsHidden()
             }
-            if let deviceId = source.deviceId {
-                HStack {
-                    Text("Gerät: \(deviceId)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    Button("Lösen") {
-                        editSources(slot, "Gerät lösen") { $0[index].deviceId = nil }
-                    }
-                    .controlSize(.small)
-                }
-            }
         }
         .padding(.vertical, 2)
+    }
+
+    /// Pins a specific iPhone to this source. The choice is stored in the project, so it survives replugging and
+    /// reopening; "automatic" keeps the old behavior (next free phone).
+    private func devicePicker(slot: String, index: Int, source: SourceRef) -> some View {
+        let connected = ConnectedIPhones.shared.devices
+        let assigned = source.deviceId.flatMap { $0.isEmpty || $0 == "…" ? nil : $0 }
+        return Picker(
+            "iPhone",
+            selection: Binding(
+                get: { assigned ?? "" },
+                set: { id in
+                    let name = connected.first { $0.id == id }?.name
+                    editSources(slot, "iPhone zuordnen") { refs in
+                        refs[index].deviceId = id.isEmpty ? nil : id
+                        refs[index].deviceName = id.isEmpty ? nil : name ?? refs[index].deviceName
+                    }
+                })
+        ) {
+            Text("Automatisch (nächstes freies)").tag("")
+            ForEach(connected) { device in
+                Text(device.name).tag(device.id)
+            }
+            if let assigned, !connected.contains(where: { $0.id == assigned }) {
+                Text("\(source.deviceName ?? "iPhone") (nicht verbunden)").tag(assigned)
+            }
+        }
     }
 
     private func editSources(_ slot: String, _ name: String, _ change: (inout [SourceRef]) -> Void) {

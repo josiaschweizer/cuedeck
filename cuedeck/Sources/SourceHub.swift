@@ -103,6 +103,10 @@ final class SourceHub {
         for device in devices where others.contains(where: { $0.reserves(device) }) {
             claims.reserved.insert(device.uniqueID)
         }
+        // A phone assigned to any slot, even as an inactive fallback, never goes to a slot set to "any iPhone".
+        for ref in slots.values.flatMap(\.sources) {
+            if let id = ref.deviceId, !id.isEmpty { claims.reserved.insert(id) }
+        }
         return claims
     }
 

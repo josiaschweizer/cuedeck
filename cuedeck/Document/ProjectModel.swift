@@ -255,6 +255,8 @@ nonisolated struct SourceRef: Codable, Equatable, Hashable {
     var match: String?
     /// usb: exact device id; without it the name match or the first free iPhone is used.
     var deviceId: String?
+    /// usb: name of the device behind `deviceId`, shown while that phone is unplugged.
+    var deviceName: String?
 
     /// Equal sources share one key and therefore one capture session (see `SourceHub.feedKey(for:)`).
     var key: String { "\(type)|\(deviceId ?? "")|\(match ?? "")" }
