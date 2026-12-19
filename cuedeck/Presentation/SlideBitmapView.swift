@@ -1,21 +1,15 @@
-//
-//  SlideBitmapView.swift
-//  cuedeck
-//
-//  Zeigt gerenderte Folien-Bitmaps aus dem SlideImageCache; Wechsel per Core-Animation-Überblendung.
-//
-
 import AppKit
 import QuartzCore
 import SwiftUI
 
+/// Shows pre-rendered slide bitmaps from `SlideImageCache`; changes cross-fade via Core Animation.
 struct SlideBitmapView: NSViewRepresentable {
     let cache: SlideImageCache
-    /// nil = nichts zeigen (z. B. «Ende der Präsentation»).
+    /// nil shows nothing (e.g. after the last slide).
     let index: Int?
-    /// Überblendung in Sekunden.
+    /// Cross-fade duration in seconds.
     var fade: Double = 0
-    /// Folien, die schon vorbereitet werden sollen.
+    /// Slides to render ahead of time.
     var prefetch: [Int] = []
 
     func makeNSView(context: Context) -> SlideBitmapHost { SlideBitmapHost() }
@@ -53,7 +47,7 @@ final class SlideBitmapHost: NSView {
 
     func show(_ index: Int?, from cache: SlideImageCache, fade: Double) {
         target = index
-        // Neu laden, wenn die Auflösung gewechselt hat (anderer Bildschirm).
+        // Reload when the resolution changed (different screen).
         guard index != shown || cache.pixelWidth != shownWidth else { return }
         guard let index else {
             setImage(nil, fade: 0)

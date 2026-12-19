@@ -1,23 +1,17 @@
-//
-//  CuedeckDocument.swift
-//  cuedeck
-//
-//  Eine .cuedeck-Datei ist ein ZIP-Archiv mit project.json und slides/*.svg.
-//
-
 import SwiftUI
 import UniformTypeIdentifiers
 
 nonisolated extension UTType {
-    /// Muss mit UTExportedTypeDeclarations in Cuedeck-Info.plist übereinstimmen.
+    /// Must match `UTExportedTypeDeclarations` in Cuedeck-Info.plist.
     static let cuedeck = UTType(exportedAs: "ch.josia.cuedeck.project")
 }
 
+/// A .cuedeck file is a ZIP archive containing project.json and slides/*.svg.
 nonisolated struct CuedeckDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.cuedeck] }
 
     var project: ProjectModel
-    /// Alle Dateien im Archiv ausser project.json, Schlüssel ist der Pfad (z. B. "slides/01.svg").
+    /// All archive entries except project.json, keyed by path (e.g. "slides/01.svg").
     var assets: [String: Data]
 
     init() {

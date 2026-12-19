@@ -1,11 +1,3 @@
-//
-//  SlideView.swift
-//  cuedeck
-//
-//  Zeigt eine SVG-Folie im Format 16:9. Standard ist WebKit (volle SVG-Unterstützung inkl. Figma-Filter);
-//  systemeigen über NSImage bleibt für Vorschaubilder und das Prototyp-Labor.
-//
-
 import AppKit
 import SwiftUI
 import WebKit
@@ -16,6 +8,8 @@ enum SlideRenderer: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Shows one SVG slide at 16:9. WebKit is the default (full SVG support including Figma filters);
+/// native rendering via NSImage remains for thumbnails and the prototype lab.
 struct SlideView: View {
     let data: Data?
     var renderer: SlideRenderer = .webkit
@@ -34,7 +28,7 @@ struct SlideView: View {
     }
 }
 
-/// NSImageView zeichnet die SVG-Darstellung bei jeder Grösse neu als Vektor, daher scharf auf dem Beamer.
+/// NSImageView redraws the SVG as vectors at any size, so it stays sharp on the projector.
 struct NativeSVGView: NSViewRepresentable {
     let data: Data
 
@@ -60,7 +54,7 @@ struct NativeSVGView: NSViewRepresentable {
     final class Coordinator { var loaded: Data? }
 }
 
-/// WKWebView ohne Maus-Interaktion und ohne weissen Hintergrund vor dem Laden.
+/// WKWebView without mouse interaction and without a white background before loading.
 class SlideWebView: WKWebView {
     init() {
         super.init(frame: .zero, configuration: WKWebViewConfiguration())
@@ -71,16 +65,16 @@ class SlideWebView: WKWebView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
 
-    /// Klicks gehen an die darunterliegende Ansicht (Fokus im Editor, «weiter» auf dem Beamer).
+    /// Clicks go to the view below (focus in the editor, "next" on the projector).
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func loadSVG(_ data: Data) {
         let html = """
-        <!doctype html><html><head><style>
-        html,body{margin:0;height:100%;background:transparent;overflow:hidden}
-        img{width:100%;height:100%;object-fit:contain;display:block}
-        </style></head><body><img src="data:image/svg+xml;base64,\(data.base64EncodedString())"></body></html>
-        """
+            <!doctype html><html><head><style>
+            html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+            img{width:100%;height:100%;object-fit:contain;display:block}
+            </style></head><body><img src="data:image/svg+xml;base64,\(data.base64EncodedString())"></body></html>
+            """
         loadHTMLString(html, baseURL: nil)
     }
 }

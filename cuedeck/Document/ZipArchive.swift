@@ -1,14 +1,8 @@
-//
-//  ZipArchive.swift
-//  cuedeck
-//
-//  Minimaler ZIP-Leser und -Schreiber ohne Fremdbibliothek.
-//  Schreibt Deflate (oder Stored, wenn Deflate nichts bringt), liest Stored und Deflate.
-//
-
-import Foundation
 import Compression
+import Foundation
 
+/// Minimal ZIP reader and writer without third-party code.
+/// Writes Deflate (or Stored when Deflate does not help), reads Stored and Deflate.
 nonisolated enum ZipArchive {
     enum ZipError: Error, LocalizedError {
         case corrupt(String)
@@ -16,21 +10,20 @@ nonisolated enum ZipArchive {
 
         var errorDescription: String? {
             switch self {
-            case .corrupt(let s): "Projektdatei ist beschädigt: \(s)"
-            case .unsupported(let s): "Projektdatei nicht unterstützt: \(s)"
+            case .corrupt(let reason): "Projektdatei ist beschädigt: \(reason)"
+            case .unsupported(let reason): "Projektdatei nicht unterstützt: \(reason)"
             }
         }
     }
 
-    // MARK: Schreiben
+    // MARK: - Writing
 
     static func write(_ entries: [String: Data]) throws -> Data {
         var out = Data()
         var central = Data()
         var count: UInt16 = 0
 
-        for name in entries.keys.sorted() {
-            let raw = entries[name]!
+        for (name, raw) in entries.sorted(by: { $0.key < $1.key }) {
             let crc = CRC32.checksum(raw)
             var method: UInt16 = 8
             var payload = deflate(raw) ?? raw
@@ -43,22 +36,22 @@ nonisolated enum ZipArchive {
 
             // Local file header
             out.append(le32: 0x0403_4b50)
-            out.append(le16: 20)          // version needed
-            out.append(le16: 0x0800)      // flags: UTF-8-Namen
+            out.append(le16: 20)  // version needed
+            out.append(le16: 0x0800)  // flags: UTF-8 names
             out.append(le16: method)
-            out.append(le16: 0)           // Zeit
-            out.append(le16: 0x0021)      // Datum 1980-01-01
+            out.append(le16: 0)  // time
+            out.append(le16: 0x0021)  // date 1980-01-01
             out.append(le32: crc)
             out.append(le32: UInt32(payload.count))
             out.append(le32: UInt32(raw.count))
             out.append(le16: UInt16(nameData.count))
-            out.append(le16: 0)           // extra
+            out.append(le16: 0)  // extra
             out.append(nameData)
             out.append(payload)
 
             // Central directory header
             central.append(le32: 0x0201_4b50)
-            central.append(le16: 0x031E)  // erstellt von: Unix, 3.0
+            central.append(le16: 0x031E)  // made by: Unix, 3.0
             central.append(le16: 20)
             central.append(le16: 0x0800)
             central.append(le16: method)
@@ -68,11 +61,11 @@ nonisolated enum ZipArchive {
             central.append(le32: UInt32(payload.count))
             central.append(le32: UInt32(raw.count))
             central.append(le16: UInt16(nameData.count))
-            central.append(le16: 0)       // extra
-            central.append(le16: 0)       // comment
-            central.append(le16: 0)       // disk
-            central.append(le16: 0)       // internal attrs
-            central.append(le32: UInt32(0o100644) << 16) // external attrs: rw-r--r--
+            central.append(le16: 0)  // extra
+            central.append(le16: 0)  // comment
+            central.append(le16: 0)  // disk
+            central.append(le16: 0)  // internal attrs
+            central.append(le32: UInt32(0o100644) << 16)  // external attrs: rw-r--r--
             central.append(le32: offset)
             central.append(nameData)
             count += 1
@@ -92,49 +85,54 @@ nonisolated enum ZipArchive {
         return out
     }
 
-    // MARK: Lesen
+    // MARK: - Reading
 
     static func read(_ data: Data) throws -> [String: Data] {
-        let b = [UInt8](data)
-        guard b.count >= 22 else { throw ZipError.corrupt("zu kurz") }
+        let bytes = [UInt8](data)
+        guard bytes.count >= 22 else { throw ZipError.corrupt("zu kurz") }
 
-        // End of central directory suchen (max. 64 KiB Kommentar)
+        // Find the end of central directory record; the archive comment is at most 64 KiB.
         var eocd = -1
-        var i = b.count - 22
-        let lowest = max(0, b.count - 22 - 65_535)
+        var i = bytes.count - 22
+        let lowest = max(0, bytes.count - 22 - 65_535)
         while i >= lowest {
-            if u32(b, i) == 0x0605_4b50 { eocd = i; break }
+            if u32(bytes, i) == 0x0605_4b50 {
+                eocd = i
+                break
+            }
             i -= 1
         }
         guard eocd >= 0 else { throw ZipError.corrupt("Verzeichnis fehlt") }
 
-        let total = Int(u16(b, eocd + 10))
-        var p = Int(u32(b, eocd + 16))
+        let total = Int(u16(bytes, eocd + 10))
+        var cursor = Int(u32(bytes, eocd + 16))
         var result: [String: Data] = [:]
 
         for _ in 0..<total {
-            guard p + 46 <= b.count, u32(b, p) == 0x0201_4b50 else { throw ZipError.corrupt("Eintrag") }
-            let flags = u16(b, p + 8)
-            let method = u16(b, p + 10)
-            let compSize = Int(u32(b, p + 20))
-            let size = Int(u32(b, p + 24))
-            let nameLen = Int(u16(b, p + 28))
-            let extraLen = Int(u16(b, p + 30))
-            let commentLen = Int(u16(b, p + 32))
-            let localOffset = Int(u32(b, p + 42))
-            guard p + 46 + nameLen <= b.count else { throw ZipError.corrupt("Name") }
-            let name = String(decoding: b[(p + 46)..<(p + 46 + nameLen)], as: UTF8.self)
-            p += 46 + nameLen + extraLen + commentLen
+            guard cursor + 46 <= bytes.count, u32(bytes, cursor) == 0x0201_4b50 else {
+                throw ZipError.corrupt("Eintrag")
+            }
+            let flags = u16(bytes, cursor + 8)
+            let method = u16(bytes, cursor + 10)
+            let compSize = Int(u32(bytes, cursor + 20))
+            let size = Int(u32(bytes, cursor + 24))
+            let nameLen = Int(u16(bytes, cursor + 28))
+            let extraLen = Int(u16(bytes, cursor + 30))
+            let commentLen = Int(u16(bytes, cursor + 32))
+            let localOffset = Int(u32(bytes, cursor + 42))
+            guard cursor + 46 + nameLen <= bytes.count else { throw ZipError.corrupt("Name") }
+            let name = String(decoding: bytes[(cursor + 46)..<(cursor + 46 + nameLen)], as: UTF8.self)
+            cursor += 46 + nameLen + extraLen + commentLen
 
             if name.hasSuffix("/") || name.hasPrefix("__MACOSX/") { continue }
             if flags & 0x1 != 0 { throw ZipError.unsupported("verschlüsselt") }
 
-            guard localOffset + 30 <= b.count, u32(b, localOffset) == 0x0403_4b50 else {
+            guard localOffset + 30 <= bytes.count, u32(bytes, localOffset) == 0x0403_4b50 else {
                 throw ZipError.corrupt("Dateikopf")
             }
-            let start = localOffset + 30 + Int(u16(b, localOffset + 26)) + Int(u16(b, localOffset + 28))
-            guard start + compSize <= b.count else { throw ZipError.corrupt("Daten") }
-            let payload = Array(b[start..<(start + compSize)])
+            let start = localOffset + 30 + Int(u16(bytes, localOffset + 26)) + Int(u16(bytes, localOffset + 28))
+            guard start + compSize <= bytes.count else { throw ZipError.corrupt("Daten") }
+            let payload = Array(bytes[start..<(start + compSize)])
 
             switch method {
             case 0: result[name] = Data(payload)
@@ -145,25 +143,26 @@ nonisolated enum ZipArchive {
         return result
     }
 
-    // MARK: Hilfen
+    // MARK: - Helpers
 
-    private static func u16(_ b: [UInt8], _ i: Int) -> UInt16 {
-        UInt16(b[i]) | UInt16(b[i + 1]) << 8
+    private static func u16(_ bytes: [UInt8], _ i: Int) -> UInt16 {
+        UInt16(bytes[i]) | UInt16(bytes[i + 1]) << 8
     }
 
-    private static func u32(_ b: [UInt8], _ i: Int) -> UInt32 {
-        UInt32(b[i]) | UInt32(b[i + 1]) << 8 | UInt32(b[i + 2]) << 16 | UInt32(b[i + 3]) << 24
+    private static func u32(_ bytes: [UInt8], _ i: Int) -> UInt32 {
+        UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24
     }
 
-    /// Raw Deflate (COMPRESSION_ZLIB von Apple ist Deflate ohne zlib-Header, wie ZIP es braucht).
+    /// Raw Deflate: Apple's COMPRESSION_ZLIB is Deflate without the zlib header, which is what ZIP needs.
     private static func deflate(_ data: Data) -> Data? {
         guard !data.isEmpty else { return Data() }
         let capacity = data.count + 1024
         var dst = [UInt8](repeating: 0, count: capacity)
         let n = data.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> Int in
-            compression_encode_buffer(&dst, capacity,
-                                      src.bindMemory(to: UInt8.self).baseAddress!, data.count,
-                                      nil, COMPRESSION_ZLIB)
+            compression_encode_buffer(
+                &dst, capacity,
+                src.bindMemory(to: UInt8.self).baseAddress!, data.count,
+                nil, COMPRESSION_ZLIB)
         }
         return n > 0 ? Data(dst[0..<n]) : nil
     }

@@ -1,12 +1,6 @@
-//
-//  PresenterView.swift
-//  cuedeck
-//
-//  Referentenansicht: aktuelle Folie gross, nächste klein, Notizen, Uhrzeit, verstrichene Zeit, Zähler.
-//
-
 import SwiftUI
 
+/// Large current slide, small next slide, notes, clock, elapsed time, slide counter and live status.
 struct PresenterView: View {
     let controller: PresentationController
     let perform: (PresentationAction) -> Void
@@ -16,21 +10,24 @@ struct PresenterView: View {
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Aktuelle Folie").font(.headline).foregroundStyle(.secondary)
-                    SlideStage(images: controller.images, index: controller.index,
-                               blocks: controller.current?.blocks ?? [])
+                    SlideStage(
+                        images: controller.images, index: controller.index,
+                        blocks: controller.current?.blocks ?? [])
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
 
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Nächste Folie").font(.headline).foregroundStyle(.secondary)
-                        SlideStage(images: controller.images, index: controller.nextVisibleIndex,
-                                   blocks: controller.nextSlide?.blocks ?? [])
-                            .overlay {
-                                if controller.nextSlide == nil {
-                                    Text("Ende der Präsentation").foregroundStyle(.secondary)
-                                }
+                        SlideStage(
+                            images: controller.images, index: controller.nextVisibleIndex,
+                            blocks: controller.nextSlide?.blocks ?? []
+                        )
+                        .overlay {
+                            if controller.nextSlide == nil {
+                                Text("Ende der Präsentation").foregroundStyle(.secondary)
                             }
+                        }
                     }
 
                     Text("\(controller.index + 1) / \(controller.count)")
@@ -42,6 +39,8 @@ struct PresenterView: View {
                             .font(.title2)
                             .foregroundStyle(.tint)
                     }
+
+                    LivePanel(timers: controller.timers, sources: controller.sources)
 
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         VStack(alignment: .leading, spacing: 8) {
@@ -77,7 +76,10 @@ struct PresenterView: View {
             HStack(spacing: 12) {
                 Button("Bildschirme tauschen (S)") { perform(.swapScreens) }
                     .disabled(controller.screenCount < 2)
-                Button(beamerButtonTitle) { perform(.toggleBeamer) }
+                Button(projectorButtonTitle) { perform(.toggleProjector) }
+                if !controller.timers.timers.isEmpty {
+                    Button("Ergebnisse zurücksetzen …") { perform(.resetResults) }
+                }
                 Spacer()
                 Text("← → blättern · Nummer + ↩ springen")
                     .foregroundStyle(.secondary)
@@ -86,6 +88,7 @@ struct PresenterView: View {
             .focusable(false)
         }
         .padding(20)
+        .environment(\.blockContext, controller.blockContext)
         .preferredColorScheme(.dark)
         .background(Color(white: 0.08))
     }
@@ -95,16 +98,20 @@ struct PresenterView: View {
         return notes.isEmpty ? "Keine Notizen zu dieser Folie." : notes
     }
 
-    private var beamerButtonTitle: String {
+    private var projectorButtonTitle: String {
         if controller.screenCount < 2 {
-            return controller.beamerVisible ? "Beamer ausblenden (B)" : "Beamer einblenden (B)"
+            return controller.projectorVisible ? "Beamer ausblenden (B)" : "Beamer einblenden (B)"
         }
         return controller.blackout ? "Beamer wieder zeigen (B)" : "Beamer schwarz (B)"
     }
 
     static func elapsed(from start: Date, to now: Date) -> String {
         let total = max(Int(now.timeIntervalSince(start)), 0)
-        let h = total / 3600, m = total / 60 % 60, s = total % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%02d:%02d", m, s)
+        let hours = total / 3600
+        let minutes = total / 60 % 60
+        let seconds = total % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, seconds)
+            : String(format: "%02d:%02d", minutes, seconds)
     }
 }

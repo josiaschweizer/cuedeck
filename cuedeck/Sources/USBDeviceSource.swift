@@ -1,31 +1,26 @@
-//
-//  USBDeviceSource.swift
-//  cuedeck
-//
-//  iPhone-Bildschirm per USB-Kabel, wie QuickTime: CoreMediaIO gibt iOS-Geräte als
-//  Aufnahmegeräte frei, AVFoundation liefert das Bild.
-//
-
 @preconcurrency import AVFoundation
 import CoreMediaIO
 import Observation
 
 enum ScreenCaptureDevices {
-    /// Ohne diese Freigabe erscheinen angeschlossene iPhones nicht als AVCaptureDevice.
+    /// Without this, connected iPhones do not show up as `AVCaptureDevice`.
     static func enable() {
         var prop = CMIOObjectPropertyAddress(
             mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyAllowScreenCaptureDevices),
             mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
             mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
         var allow: UInt32 = 1
-        CMIOObjectSetPropertyData(CMIOObjectID(kCMIOObjectSystemObject), &prop, 0, nil,
-                                  UInt32(MemoryLayout<UInt32>.size), &allow)
+        CMIOObjectSetPropertyData(
+            CMIOObjectID(kCMIOObjectSystemObject), &prop, 0, nil,
+            UInt32(MemoryLayout<UInt32>.size), &allow)
     }
 
-    /// iPhones melden sich als externes «muxed»-Gerät (Bild + Ton).
+    /// iPhones register as external "muxed" devices (video and audio).
     static func devices() -> [AVCaptureDevice] {
-        AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .muxed,
-                                         position: .unspecified).devices
+        AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.external], mediaType: .muxed,
+            position: .unspecified
+        ).devices
     }
 }
 
@@ -34,13 +29,15 @@ struct DeviceInfo: Identifiable, Hashable {
     let name: String
 }
 
+/// iPhone screen over USB, like QuickTime: CoreMediaIO exposes iOS devices as capture devices and
+/// AVFoundation delivers the picture. Used by the prototype lab; screen blocks use `USBFeed`.
 @Observable
 final class USBDeviceSource: VideoSource {
     var displayName = "iPhone per USB"
     var state: SourceState = .disconnected
     var message = ""
     var devices: [DeviceInfo] = []
-    /// nil = erstes gefundenes iPhone
+    /// nil means the first iPhone found.
     var preferredDeviceID: String?
     private(set) var currentDeviceID: String?
 
@@ -59,16 +56,22 @@ final class USBDeviceSource: VideoSource {
         previewLayer.backgroundColor = CGColor(gray: 0, alpha: 1)
         ScreenCaptureDevices.enable()
 
-        // Ein- und Ausstecken ohne Bedienung (F18)
-        let nc = NotificationCenter.default
-        observers.append(nc.addObserver(forName: AVCaptureDevice.wasConnectedNotification,
-                                        object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.deviceListChanged(autoConnect: true) }
-        })
-        observers.append(nc.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification,
-                                        object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.deviceListChanged(autoConnect: false) }
-        })
+        // Plugging in and out needs no interaction.
+        let center = NotificationCenter.default
+        observers.append(
+            center.addObserver(
+                forName: AVCaptureDevice.wasConnectedNotification,
+                object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.deviceListChanged(autoConnect: true) }
+            })
+        observers.append(
+            center.addObserver(
+                forName: AVCaptureDevice.wasDisconnectedNotification,
+                object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.deviceListChanged(autoConnect: false) }
+            })
     }
 
     func setFill(_ fill: Bool) {
@@ -92,7 +95,8 @@ final class USBDeviceSource: VideoSource {
 
         guard let device = found.first(where: { preferredDeviceID == nil || $0.uniqueID == preferredDeviceID }) else {
             state = .disconnected
-            message = "Kein iPhone gefunden. Kabel einstecken, iPhone entsperren und «Vertrauen» bestätigen. Das Gerät erscheint oft erst nach ein paar Sekunden."
+            message =
+                "Kein iPhone gefunden. Kabel einstecken, iPhone entsperren und «Vertrauen» bestätigen. Das Gerät erscheint oft erst nach ein paar Sekunden."
             return
         }
         if device.uniqueID == currentDeviceID, session.isRunning {
@@ -117,10 +121,10 @@ final class USBDeviceSource: VideoSource {
         currentDeviceID = device.uniqueID
         displayName = device.localizedName
         let session = self.session
-        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             sessionQueue.async {
                 if !session.isRunning { session.startRunning() }
-                cont.resume()
+                continuation.resume()
             }
         }
         state = .connected

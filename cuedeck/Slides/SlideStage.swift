@@ -1,20 +1,11 @@
-//
-//  SlideStage.swift
-//  cuedeck
-//
-//  Gemeinsame Folienbühne für Editor, Referentenansicht und Beamer:
-//  16:9, schwarz, darüber eine Ebene für Bausteine (Positionen in Prozent der Folie).
-//
-
-import AppKit
 import SwiftUI
-import WebKit
 
+/// Shared slide stage for the editor, presenter view and projector: 16:9, black, with a block layer on top.
 struct SlideStage<Content: View>: View {
     var blocks: [Block] = []
-    /// Wechselt mit der Folie; die Bausteine blenden dann im gleichen Takt wie die Folie über.
+    /// Changes with the slide, so blocks cross-fade in step with the slide.
     var transitionKey: Int = 0
-    /// Überblendung in Sekunden.
+    /// Cross-fade duration in seconds.
     var fade: Double = 0
     @ViewBuilder var content: Content
 
@@ -33,7 +24,7 @@ struct SlideStage<Content: View>: View {
 }
 
 extension SlideStage where Content == DeckWebView {
-    /// Folie aus einem Deck (eine WebView für alle Folien, kein Nachladen beim Blättern).
+    /// Slide from a deck: one web view for all slides, no reload when changing slides.
     init(deck slides: [Data?], index: Int?, blocks: [Block] = [], fade: Double = 0) {
         self.blocks = blocks
         self.transitionKey = index ?? -1
@@ -43,7 +34,7 @@ extension SlideStage where Content == DeckWebView {
 }
 
 extension SlideStage where Content == SlideBitmapView {
-    /// Vorgerenderte Folie (Beamer, Referentenansicht): Wechsel ohne Rechenaufwand.
+    /// Pre-rendered slide (projector, presenter view): changing slides costs no rendering.
     init(images: SlideImageCache, index: Int?, blocks: [Block] = [], fade: Double = 0, prefetch: [Int] = []) {
         self.blocks = blocks
         self.transitionKey = index ?? -1
@@ -52,34 +43,21 @@ extension SlideStage where Content == SlideBitmapView {
     }
 }
 
-extension SlideStage where Content == SlideView {
-    /// Eine einzelne Folie (lädt bei Wechsel neu, ohne Überblendung).
-    init(data: Data?, blocks: [Block] = [], renderer: SlideRenderer = .webkit) {
-        self.blocks = blocks
-        self.content = SlideView(data: data, renderer: renderer)
-    }
-}
-
-/// Ebene für Bausteine (Timer, iPhone). Inhalte folgen in Phase 3; Positionen sind schon in Prozent umgerechnet.
+/// Live layer above the slide picture. Positions are percentages of the stage, so blocks line up at any size.
 struct BlockOverlay: View {
     let blocks: [Block]
 
     var body: some View {
         GeometryReader { geo in
             ForEach(blocks) { block in
-                BlockContent(block: block)
+                BlockRegistry.view(for: block)
                     .frame(width: geo.size.width * block.w / 100, height: geo.size.height * block.h / 100)
-                    .position(x: geo.size.width * (block.x + block.w / 2) / 100,
-                              y: geo.size.height * (block.y + block.h / 2) / 100)
+                    .position(
+                        x: geo.size.width * (block.x + block.w / 2) / 100,
+                        y: geo.size.height * (block.y + block.h / 2) / 100)
             }
+            .environment(\.slideScale, geo.size.width / 1920)
         }
         .allowsHitTesting(false)
     }
 }
-
-/// Platzhalter, bis Phase 3 die Bausteine liefert.
-struct BlockContent: View {
-    let block: Block
-    var body: some View { Color.clear }
-}
-

@@ -6,7 +6,7 @@
 .Spotlight-V100
 .Trashes
 
-# Xcode: Build-Ergebnisse
+# Xcode: build output
 build/
 DerivedData/
 *.xcarchive
@@ -15,7 +15,7 @@ DerivedData/
 *.ipa
 *.app
 
-# Xcode: persönliche Einstellungen (Fensterlayout, Breakpoints, Scheme-Auswahl)
+# Xcode: personal settings (window layout, breakpoints, scheme selection)
 xcuserdata/
 *.xcuserstate
 *.xcscmblueprint
@@ -30,11 +30,11 @@ xcuserdata/
 Packages/
 Package.resolved.lock
 
-# Editoren
+# Editors
 .vscode/
 .idea/
 *.swp
 *~
 
-# Testprojekte (enthalten Folien, gehören nicht ins Repo)
+# Test projects (contain slides, do not belong in the repo)
 *.cuedeck

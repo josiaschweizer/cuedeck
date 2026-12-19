@@ -1,21 +1,14 @@
-//
-//  DeckWebView.swift
-//  cuedeck
-//
-//  Eine einzige WKWebView mit allen Folien des Decks als <img> übereinander.
-//  Blättern ändert nur die Sichtbarkeit per JavaScript (CSS-Überblendung), ohne Nachladen.
-//  So läuft pro Ansicht genau ein WebKit-Prozess statt einer pro Folie.
-//
-
 import AppKit
 import SwiftUI
 import WebKit
 
+/// One WKWebView with all slides of the deck stacked as <img> elements. Changing slides only toggles visibility
+/// via JavaScript (CSS fade) without reloading, so each view runs one WebKit process instead of one per slide.
 struct DeckWebView: NSViewRepresentable {
     let slides: [Data?]
-    /// nil = keine Folie zeigen (z. B. «Ende der Präsentation»).
+    /// nil shows no slide (e.g. after the last slide).
     let index: Int?
-    /// Überblendung in Sekunden.
+    /// Cross-fade duration in seconds.
     var fade: Double = 0
 
     func makeNSView(context: Context) -> DeckWebViewHost { DeckWebViewHost() }
@@ -74,34 +67,34 @@ final class DeckWebViewHost: SlideWebView, WKNavigationDelegate {
             imgs += "<img src=\"\(src)\"\(visible)>"
         }
         return """
-        <!doctype html><html><head><style>
-        html,body{margin:0;height:100%;background:#000;overflow:hidden}
-        img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;opacity:0}
-        img[src=""]{visibility:hidden}
-        </style></head><body>\(imgs)<script>
-        let cur = \(initial), z = 2;
-        function show(i, ms) {
-          const imgs = document.images;
-          if (i === cur) return;
-          const old = cur;
-          cur = i;
-          const hideOthers = () => {
-            if (cur !== i) return;
-            for (let k = 0; k < imgs.length; k++) if (k !== i) {
-              imgs[k].style.transition = 'none';
-              imgs[k].style.opacity = 0;
+            <!doctype html><html><head><style>
+            html,body{margin:0;height:100%;background:#000;overflow:hidden}
+            img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;opacity:0}
+            img[src=""]{visibility:hidden}
+            </style></head><body>\(imgs)<script>
+            let cur = \(initial), z = 2;
+            function show(i, ms) {
+              const imgs = document.images;
+              if (i === cur) return;
+              const old = cur;
+              cur = i;
+              const hideOthers = () => {
+                if (cur !== i) return;
+                for (let k = 0; k < imgs.length; k++) if (k !== i) {
+                  imgs[k].style.transition = 'none';
+                  imgs[k].style.opacity = 0;
+                }
+              };
+              const n = imgs[i];
+              if (!n) { hideOthers(); return; }
+              // Fade the new slide in on top while the old one stays visible below, so there is no dip to black.
+              n.style.zIndex = ++z;
+              const fade = ms > 0 && imgs[old];
+              n.style.transition = fade ? 'opacity ' + ms + 'ms ease-in-out' : 'none';
+              n.style.opacity = 1;
+              if (fade) setTimeout(hideOthers, ms + 30); else hideOthers();
             }
-          };
-          const n = imgs[i];
-          if (!n) { hideOthers(); return; }
-          // Neue Folie oben einblenden, alte bleibt darunter sichtbar: kein Abdunkeln in der Mitte.
-          n.style.zIndex = ++z;
-          const fade = ms > 0 && imgs[old];
-          n.style.transition = fade ? 'opacity ' + ms + 'ms ease-in-out' : 'none';
-          n.style.opacity = 1;
-          if (fade) setTimeout(hideOthers, ms + 30); else hideOthers();
-        }
-        </script></body></html>
-        """
+            </script></body></html>
+            """
     }
 }

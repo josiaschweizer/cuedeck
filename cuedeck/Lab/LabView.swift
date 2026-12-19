@@ -1,14 +1,9 @@
-//
-//  LabView.swift
-//  cuedeck
-//
-//  Phase 0: Wegwerf-Prototypen für die drei Risiken. Menü Fenster > Prototyp-Labor (⇧⌘L).
-//
-
 import ScreenCaptureKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Throwaway prototypes for the three main risks: USB iPhone, AirPlay window capture and SVG rendering.
+/// Menu Window > Prototyp-Labor (⇧⌘L).
 struct LabView: View {
     var body: some View {
         TabView {
@@ -20,7 +15,7 @@ struct LabView: View {
     }
 }
 
-// MARK: - iPhone per USB
+// MARK: - iPhone via USB
 
 struct USBLabView: View {
     @State private var source = USBDeviceSource()
@@ -32,21 +27,28 @@ struct USBLabView: View {
             HStack {
                 Picker("Gerät", selection: $source.preferredDeviceID) {
                     Text("Erstes iPhone").tag(String?.none)
-                    ForEach(source.devices) { d in Text(d.name).tag(String?.some(d.id)) }
+                    ForEach(source.devices) { device in Text(device.name).tag(String?.some(device.id)) }
                 }
                 .frame(maxWidth: 320)
-                Button("Verbinden") { Task { source.stop(); await source.start() } }
+                Button("Verbinden") {
+                    Task {
+                        source.stop()
+                        await source.start()
+                    }
+                }
                 Toggle("Rahmen füllen", isOn: $fill)
                 Text("Ecken")
                 Slider(value: $radius, in: 0...80).frame(width: 140)
                 Spacer()
-                Label(source.state.rawValue, systemImage: source.state == .connected ? "dot.radiowaves.left.and.right" : "cable.connector.slash")
+                Label(
+                    source.state.rawValue,
+                    systemImage: source.state == .connected ? "dot.radiowaves.left.and.right" : "cable.connector.slash")
             }
             if !source.message.isEmpty {
                 Text(source.message).foregroundStyle(.secondary)
             }
             HStack(spacing: 24) {
-                // Wie ein Handyrahmen auf Folie 02 (etwa 9 : 19.5)
+                // Like the phone frame on slide 02 (about 9 : 19.5).
                 LayerView(layer: source.layer, cornerRadius: radius)
                     .aspectRatio(9.0 / 19.5, contentMode: .fit)
                     .overlay {
@@ -59,7 +61,9 @@ struct USBLabView: View {
                     Text("1. iPhone per USB-C-Kabel direkt am Mac einstecken.")
                     Text("2. iPhone entsperren, «Diesem Computer vertrauen» bestätigen.")
                     Text("3. Nach ein paar Sekunden erscheint das Bild von selbst.")
-                    Text("4. Verzögerung: Stoppuhr auf dem iPhone starten, iPhone und Mac zusammen filmen oder fotografieren.")
+                    Text(
+                        "4. Verzögerung: Stoppuhr auf dem iPhone starten, iPhone und Mac zusammen filmen oder fotografieren."
+                    )
                     Text("5. Aus- und wieder einstecken: Das Bild soll ohne Klick zurückkommen.")
                 }
                 .frame(maxWidth: 360, alignment: .leading)
@@ -67,11 +71,16 @@ struct USBLabView: View {
         }
         .task { await source.start() }
         .onChange(of: fill) { source.setFill(fill) }
-        .onChange(of: source.preferredDeviceID) { Task { source.stop(); await source.start() } }
+        .onChange(of: source.preferredDeviceID) {
+            Task {
+                source.stop()
+                await source.start()
+            }
+        }
     }
 }
 
-// MARK: - Fenster (AirPlay-Empfänger)
+// MARK: - Window capture (AirPlay receiver)
 
 struct WindowChoice: Identifiable, Hashable {
     let id: CGWindowID
@@ -90,7 +99,7 @@ struct WindowLabView: View {
             HStack {
                 Picker("Fenster", selection: $selection) {
                     Text("–").tag(CGWindowID?.none)
-                    ForEach(windows) { w in Text(w.label).tag(CGWindowID?.some(w.id)) }
+                    ForEach(windows) { window in Text(window.label).tag(CGWindowID?.some(window.id)) }
                 }
                 .frame(maxWidth: 460)
                 Button("Liste aktualisieren") { Task { await loadWindows() } }
@@ -98,8 +107,10 @@ struct WindowLabView: View {
                 Spacer()
                 Text(source?.state.rawValue ?? SourceState.disconnected.rawValue)
             }
-            Text("AirPlay-Empfänger in den Systemeinstellungen > Allgemein > AirDrop & Handoff einschalten, dann auf dem iPhone «Bildschirmsynchronisierung» mit diesem Mac wählen. Beim ersten Mal fragt macOS nach der Erlaubnis für Bildschirmaufnahme.")
-                .font(.callout).foregroundStyle(.secondary)
+            Text(
+                "AirPlay-Empfänger in den Systemeinstellungen > Allgemein > AirDrop & Handoff einschalten, dann auf dem iPhone «Bildschirmsynchronisierung» mit diesem Mac wählen. Beim ersten Mal fragt macOS nach der Erlaubnis für Bildschirmaufnahme."
+            )
+            .font(.callout).foregroundStyle(.secondary)
             if !error.isEmpty { Text(error).foregroundStyle(.red) }
             if let message = source?.message, !message.isEmpty { Text(message).foregroundStyle(.red) }
             ZStack {
@@ -121,19 +132,24 @@ struct WindowLabView: View {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             let own = Bundle.main.bundleIdentifier
             windows = content.windows
-                .filter { $0.frame.width > 100 && $0.frame.height > 100 && $0.owningApplication?.bundleIdentifier != own }
-                .map { w in
-                    WindowChoice(id: w.windowID,
-                                 label: "\(w.owningApplication?.applicationName ?? "?") – \(w.title ?? "ohne Titel")")
+                .filter {
+                    $0.frame.width > 100 && $0.frame.height > 100 && $0.owningApplication?.bundleIdentifier != own
+                }
+                .map { window in
+                    WindowChoice(
+                        id: window.windowID,
+                        label: "\(window.owningApplication?.applicationName ?? "?") – \(window.title ?? "ohne Titel")")
                 }
                 .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
             error = ""
             if selection == nil,
-               let airplay = windows.first(where: { $0.label.localizedCaseInsensitiveContains("AirPlay") }) {
+                let airplay = windows.first(where: { $0.label.localizedCaseInsensitiveContains("AirPlay") })
+            {
                 selection = airplay.id
             }
         } catch {
-            self.error = "Keine Erlaubnis für Bildschirmaufnahme: Systemeinstellungen > Datenschutz & Sicherheit > Bildschirm- & Systemaudioaufnahme, Cuedeck erlauben und neu starten. (\(error.localizedDescription))"
+            self.error =
+                "Keine Erlaubnis für Bildschirmaufnahme: Systemeinstellungen > Datenschutz & Sicherheit > Bildschirm- & Systemaudioaufnahme, Cuedeck erlauben und neu starten. (\(error.localizedDescription))"
         }
     }
 
@@ -143,10 +159,10 @@ struct WindowLabView: View {
             source = nil
             return
         }
-        let new = WindowCaptureSource(windowID: id, name: choice.label)
-        new.setFill(fill)
-        source = new
-        await new.start()
+        let newSource = WindowCaptureSource(windowID: id, name: choice.label)
+        newSource.setFill(fill)
+        source = newSource
+        await newSource.start()
     }
 }
 
@@ -168,8 +184,10 @@ struct SVGLabView: View {
                 Slider(value: $zoom, in: 1...4).frame(width: 200)
                 Text("\(zoom, specifier: "%.1f")×").monospacedDigit()
             }
-            Text("Beide Darstellungen nebeneinander. Mit Zoom 4× siehst du, ob Kanten und Schrift auf einem 4K-Beamer scharf bleiben.")
-                .font(.callout).foregroundStyle(.secondary)
+            Text(
+                "Beide Darstellungen nebeneinander. Mit Zoom 4× siehst du, ob Kanten und Schrift auf einem 4K-Beamer scharf bleiben."
+            )
+            .font(.callout).foregroundStyle(.secondary)
             HStack(alignment: .top, spacing: 16) {
                 ForEach(SlideRenderer.allCases) { renderer in
                     VStack(alignment: .leading) {
@@ -184,8 +202,8 @@ struct SVGLabView: View {
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.svg]) { result in
             guard case .success(let url) = result else { return }
-            let ok = url.startAccessingSecurityScopedResource()
-            defer { if ok { url.stopAccessingSecurityScopedResource() } }
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
             data = try? Data(contentsOf: url)
             name = url.lastPathComponent
         }

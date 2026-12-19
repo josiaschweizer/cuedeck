@@ -1,14 +1,9 @@
-//
-//  WindowCaptureSource.swift
-//  cuedeck
-//
-//  Nimmt ein Fenster auf (z. B. den AirPlay-Empfänger von macOS) über ScreenCaptureKit.
-//
-
 import AVFoundation
 import Observation
 import ScreenCaptureKit
 
+/// Captures a window (e.g. the macOS AirPlay receiver) via ScreenCaptureKit. Used by the prototype lab;
+/// screen blocks use `WindowFeed`.
 @Observable
 final class WindowCaptureSource: VideoSource {
     var displayName: String
@@ -62,7 +57,8 @@ final class WindowCaptureSource: VideoSource {
             message = ""
         } catch {
             state = .disconnected
-            message = "Aufnahme fehlgeschlagen: \(error.localizedDescription). Ist die Bildschirmaufnahme für Cuedeck erlaubt?"
+            message =
+                "Aufnahme fehlgeschlagen: \(error.localizedDescription). Ist die Bildschirmaufnahme für Cuedeck erlaubt?"
         }
     }
 
@@ -76,7 +72,7 @@ final class WindowCaptureSource: VideoSource {
     }
 }
 
-/// Empfängt Frames auf einer eigenen Queue und gibt sie ohne Umweg an den Display-Layer.
+/// Receives frames on its own queue and hands them straight to the display layer.
 nonisolated final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable {
     let queue = DispatchQueue(label: "ch.josia.cuedeck.window-capture", qos: .userInteractive)
     private let renderer: AVSampleBufferVideoRenderer
@@ -85,22 +81,26 @@ nonisolated final class FrameSink: NSObject, SCStreamOutput, @unchecked Sendable
         renderer = layer.sampleBufferRenderer
     }
 
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
-                of type: SCStreamOutputType) {
+    func stream(
+        _ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer,
+        of type: SCStreamOutputType
+    ) {
         guard type == .screen, sampleBuffer.isValid,
-              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
+            let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
-              let rawStatus = attachments.first?[.status] as? Int,
-              SCFrameStatus(rawValue: rawStatus) == .complete
+            let rawStatus = attachments.first?[.status] as? Int,
+            SCFrameStatus(rawValue: rawStatus) == .complete
         else { return }
 
-        // Sofort anzeigen statt nach Zeitstempel: so wenig Verzögerung wie möglich.
+        // Display immediately instead of by timestamp to keep latency minimal.
         if let array = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: true),
-           CFArrayGetCount(array) > 0 {
+            CFArrayGetCount(array) > 0
+        {
             let dict = unsafeBitCast(CFArrayGetValueAtIndex(array, 0), to: CFMutableDictionary.self)
-            CFDictionarySetValue(dict,
-                                 Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
-                                 Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
+            CFDictionarySetValue(
+                dict,
+                Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         }
         if renderer.status == .failed { renderer.flush() }
         renderer.enqueue(sampleBuffer)

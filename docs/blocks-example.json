@@ -1,0 +1,41 @@
+{
+  "slides": {
+    "2": [
+      { "id": "s02-phoneA", "type": "screen", "source": "phoneA",
+        "x": 18.0208, "y": 19.0741, "w": 18.125, "h": 69.2593, "fill": "fill", "radius": 54, "island": true },
+      { "id": "s02-phoneB", "type": "screen", "source": "phoneB",
+        "x": 63.8542, "y": 19.0741, "w": 18.125, "h": 69.2593, "fill": "fill", "radius": 54, "island": true },
+      { "id": "s02-timerA", "type": "timer", "timer": "googleMaps",
+        "x": 39.5833, "y": 41.8519, "w": 20.8333, "h": 7.7778,
+        "style": { "font": "Geist Mono", "weight": "medium", "size": 72, "letterSpacing": -2,
+                   "color": "#F3F6EC", "align": "center" } },
+      { "id": "s02-timerB", "type": "timer", "timer": "findMySpot",
+        "x": 39.5833, "y": 50.3704, "w": 20.8333, "h": 7.7778,
+        "style": { "font": "Geist Mono", "weight": "medium", "size": 72, "letterSpacing": -2,
+                   "color": "#C7ED16", "align": "center" } }
+    ],
+    "32": [
+      { "id": "s32-resultA", "type": "timerResult", "timer": "googleMaps", "placeholder": "?:??",
+        "x": 5.4167, "y": 35.1852, "w": 40.625, "h": 31.2963,
+        "style": { "font": "Geist Mono", "weight": "light", "size": 260, "letterSpacing": -3,
+                   "color": "#F3F6EC", "align": "left" } },
+      { "id": "s32-resultB", "type": "timerResult", "timer": "findMySpot", "placeholder": "?:??",
+        "x": 51.25, "y": 35.1852, "w": 40.625, "h": 31.2963,
+        "style": { "font": "Geist Mono", "weight": "light", "size": 260, "letterSpacing": -3,
+                   "color": "#C7ED16", "align": "left" } }
+    ]
+  },
+  "timerGroups": {
+    "race": { "label": "Rennen", "startKey": "g", "resetKey": "r" }
+  },
+  "timers": {
+    "googleMaps": { "label": "Google Maps", "group": "race", "mode": "stopwatch", "stopKey": "1" },
+    "findMySpot": { "label": "FindMySpot", "group": "race", "mode": "stopwatch", "stopKey": "2" }
+  },
+  "sources": {
+    "phoneA": { "label": "iPhone Google Maps", "switchKey": "a",
+                "sources": [ { "type": "usb" }, { "type": "window", "match": "AirPlay" } ] },
+    "phoneB": { "label": "iPhone FindMySpot", "switchKey": "d",
+                "sources": [ { "type": "usb" } ] }
+  }
+}

@@ -1,43 +1,48 @@
-//
-//  PresentationController.swift
-//  cuedeck
-//
-//  Zustand einer laufenden Präsentation, geteilt von Beamer und Referentenansicht.
-//
-
 import Foundation
 import Observation
 
+/// State of a running presentation, shared by the projector and the presenter view.
 @Observable
 final class PresentationController {
     var slides: [Slide]
     var assets: [String: Data]
     var fadeMs: Int
     private(set) var index: Int
-    /// Gesammelte Ziffern für «Nummer + Enter».
+    /// Digits typed for "number + Return".
     private(set) var digitBuffer = ""
     let startDate = Date()
 
-    // Fensterzustand, von der PresentationSession gesetzt.
+    // Window state, set by `PresentationSession`.
     var screenCount = 1
-    var beamerVisible = true
+    var projectorVisible = true
     var blackout = false
     var swapped = false
 
     @ObservationIgnored private var digitTimeout: Task<Void, Never>?
-    /// Fertig gerenderte Folien für Beamer und Referentenansicht.
+    /// Pre-rendered slides for the projector and the presenter view.
     @ObservationIgnored let images: SlideImageCache
+    @ObservationIgnored let timers: TimerStore
+    @ObservationIgnored let sources: SourceHub
+    @ObservationIgnored private(set) var router: KeyRouter
+    @ObservationIgnored private(set) var slotLabels: [String: String]
 
-    init(slides: [Slide], assets: [String: Data], fadeMs: Int, startIndex: Int) {
+    init(project: ProjectModel, assets: [String: Data], startIndex: Int) {
+        let slides = project.slides
         self.slides = slides
         self.assets = assets
-        self.fadeMs = fadeMs
+        self.fadeMs = project.settings.fadeMs
         self.index = 0
         self.images = SlideImageCache(slides: slides.map { assets[$0.file] }, pixelWidth: 1920)
+        self.timers = TimerStore(timers: project.timers, groups: project.timerGroups, results: project.results)
+        self.sources = SourceHub(slots: project.sources)
+        self.router = KeyRouter.forProject(project)
+        self.slotLabels = project.sources.mapValues(\.label)
         let start = min(max(startIndex, 0), max(slides.count - 1, 0))
-        // Ausgeblendete Startfolie: zur nächsten sichtbaren.
+        // A hidden start slide falls through to the next visible one.
         if slides.indices.contains(start), slides[start].hidden,
-           let visible = Self.firstVisible(in: slides, from: start, step: 1) ?? Self.firstVisible(in: slides, from: start, step: -1) {
+            let visible = Self.firstVisible(in: slides, from: start, step: 1)
+                ?? Self.firstVisible(in: slides, from: start, step: -1)
+        {
             index = visible
         } else {
             index = start
@@ -45,40 +50,36 @@ final class PresentationController {
     }
 
     var count: Int { slides.count }
+    var blockContext: BlockContext { BlockContext(timers: timers, sources: sources, slotLabels: slotLabels) }
     var current: Slide? { slides.indices.contains(index) ? slides[index] : nil }
     var nextSlide: Slide? { nextVisibleIndex.map { slides[$0] } }
     var nextVisibleIndex: Int? { Self.firstVisible(in: slides, from: index + 1, step: 1) }
     var previousVisibleIndex: Int? { Self.firstVisible(in: slides, from: index - 1, step: -1) }
 
-    /// SVG-Daten aller Folien in Reihenfolge, für die DeckWebView.
     var deck: [Data?] { slides.map { assets[$0.file] } }
 
-    /// Was nach dem aktuellen Wechsel vermutlich als Nächstes gebraucht wird.
+    /// Slides likely needed after the current change.
     var prefetchIndices: [Int] {
         var result: [Int] = []
-        if let n = nextVisibleIndex {
-            result.append(n)
-            if let nn = Self.firstVisible(in: slides, from: n + 1, step: 1) { result.append(nn) }
+        if let nextIndex = nextVisibleIndex {
+            result.append(nextIndex)
+            if let afterNext = Self.firstVisible(in: slides, from: nextIndex + 1, step: 1) { result.append(afterNext) }
         }
-        if let p = previousVisibleIndex { result.append(p) }
+        if let previousIndex = previousVisibleIndex { result.append(previousIndex) }
         return result
-    }
-
-    func data(for slide: Slide?) -> Data? {
-        slide.flatMap { assets[$0.file] }
     }
 
     func next() {
         clearDigits()
-        if let n = nextVisibleIndex { index = n }
+        if let nextIndex = nextVisibleIndex { index = nextIndex }
     }
 
     func previous() {
         clearDigits()
-        if let p = previousVisibleIndex { index = p }
+        if let previousIndex = previousVisibleIndex { index = previousIndex }
     }
 
-    /// Direkter Sprung (auch auf ausgeblendete Folien, weil ausdrücklich gewählt).
+    /// Direct jump; hidden slides are allowed because they were chosen explicitly.
     func go(to newIndex: Int) {
         guard slides.indices.contains(newIndex) else { return }
         index = newIndex
@@ -95,14 +96,14 @@ final class PresentationController {
         }
     }
 
-    /// Enter: zur eingegebenen Foliennummer springen (1-basiert, wie in der Folienliste).
+    /// Jumps to the typed slide number (1-based, as in the slide list).
     func confirmDigits() {
         defer { clearDigits() }
         guard let number = Int(digitBuffer) else { return }
         go(to: number - 1)
     }
 
-    /// Gibt true zurück, wenn eine Eingabe verworfen wurde.
+    /// Returns true if typed digits were discarded.
     @discardableResult
     func clearDigits() -> Bool {
         digitTimeout?.cancel()
@@ -112,12 +113,37 @@ final class PresentationController {
         return true
     }
 
-    /// Wenn sich die Folien im Dokument ändern (z. B. Notizen), ohne den aktuellen Index zu verlieren.
+    /// Takes over slide changes from the document (e.g. notes) without losing the current index.
     func replaceSlides(_ newSlides: [Slide], assets newAssets: [String: Data]) {
         slides = newSlides
         assets = newAssets
         images.update(slides: deck)
         if !slides.indices.contains(index) { index = max(slides.count - 1, 0) }
+    }
+
+    /// Takes over timer definitions, results and key bindings edited while presenting. Source slots stay
+    /// as they were, so running captures are not torn down.
+    func replaceProject(_ project: ProjectModel) {
+        timers.update(timers: project.timers, groups: project.timerGroups, results: project.results)
+        router = KeyRouter.forProject(project)
+    }
+
+    /// Resuming is limited to the slide that shows the timer: elsewhere the stop key is a digit again, so typing
+    /// "32" + return after the race does not restart the timer bound to "2".
+    private func currentShows(_ timer: String) -> Bool {
+        current?.blocks.contains { $0.type == "timer" && $0.timer == timer } ?? false
+    }
+
+    /// Whether a project key's action makes sense right now; otherwise the key falls back to its standard
+    /// meaning (see `KeyRouter`).
+    func canPerform(_ action: PresentationAction) -> Bool {
+        switch action {
+        case .startGroup(let group): timers.isIdle(group: group)
+        case .toggleTimer(let timer): timers.isRunning(timer) || (timers.isStopped(timer) && currentShows(timer))
+        case .resetGroup(let group): timers.isActive(group: group)
+        case .switchSource(let slot): (sources.slots[slot]?.sources.count ?? 0) > 1
+        default: true
+        }
     }
 
     private static func firstVisible(in slides: [Slide], from start: Int, step: Int) -> Int? {

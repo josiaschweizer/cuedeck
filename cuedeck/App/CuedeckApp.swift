@@ -1,22 +1,20 @@
-//
-//  CuedeckApp.swift
-//  cuedeck
-//
-
 import SwiftUI
 
 @main
 struct CuedeckApp: App {
+    init() {
+        BundledFonts.register()
+    }
+
     var body: some Scene {
         DocumentGroup(newDocument: CuedeckDocument()) { file in
-            DocumentView(document: file.$document)
+            DocumentView(document: file.$document, fileURL: file.fileURL)
         }
         .commands {
             PresentationCommands()
             LabCommands()
         }
 
-        // Phase 0: Prototypen für iPhone per USB, AirPlay-Fenster und SVG.
         Window("Prototyp-Labor", id: "lab") {
             LabView()
         }
@@ -37,12 +35,20 @@ struct LabCommands: Commands {
 
 struct PresentationCommands: Commands {
     @FocusedValue(\.startPresentation) private var startPresentation
+    @FocusedValue(\.documentActions) private var documentActions
 
     var body: some Commands {
         CommandMenu("Präsentation") {
             Button("Präsentieren") { startPresentation?.run() }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(startPresentation == nil)
+            Divider()
+            Button("Folie ersetzen …") { documentActions?.replaceSlide?() }
+                .disabled(documentActions?.replaceSlide == nil)
+            Button("Bausteine aus JSON laden …") { documentActions?.importBlocks() }
+                .disabled(documentActions == nil)
+            Button("Ergebnisse zurücksetzen …") { documentActions?.resetResults() }
+                .disabled(documentActions == nil)
         }
     }
 }

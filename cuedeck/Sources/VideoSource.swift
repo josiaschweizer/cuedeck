@@ -1,10 +1,3 @@
-//
-//  VideoSource.swift
-//  cuedeck
-//
-//  Jede Bildquelle (USB-iPhone, AirPlay-Fenster, später Netzwerk-Stream) erfüllt dieses Protokoll.
-//
-
 import AVFoundation
 import QuartzCore
 import SwiftUI
@@ -15,17 +8,18 @@ enum SourceState: String {
     case connected = "verbunden"
 }
 
+/// A picture source for the prototype lab (USB iPhone, AirPlay window). Screen blocks use `LiveFeed` instead.
 protocol VideoSource: AnyObject {
     var displayName: String { get }
     var state: SourceState { get }
-    /// Layer mit dem Live-Bild, wird von LayerView in einen Baustein eingesetzt.
+    /// Layer with the live picture, embedded by `LayerView`.
     var layer: CALayer { get }
     func start() async
     func stop()
     func setFill(_ fill: Bool)
 }
 
-/// Zeigt einen fremden CALayer (z. B. AVCaptureVideoPreviewLayer) in SwiftUI an.
+/// Hosts an external CALayer (e.g. `AVCaptureVideoPreviewLayer`) in SwiftUI.
 struct LayerView: NSViewRepresentable {
     let layer: CALayer
     var cornerRadius: CGFloat = 0
@@ -59,6 +53,7 @@ final class LayerHostingView: NSView {
         layer?.backgroundColor = NSColor.black.cgColor
     }
 
+    @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
 
     override func layout() {
