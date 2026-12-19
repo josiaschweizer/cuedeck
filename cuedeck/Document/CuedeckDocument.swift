@@ -34,8 +34,11 @@ nonisolated struct CuedeckDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        // Results live outside the document value (see `ResultsStore`); the journal has the current ones.
+        var saved = project
+        saved.adoptResults(from: ResultsJournal.load(projectId: project.projectId, fileURL: nil))
         var entries = assets
-        entries["project.json"] = try encoder.encode(project)
+        entries["project.json"] = try encoder.encode(saved)
         return FileWrapper(regularFileWithContents: try ZipArchive.write(entries))
     }
 }

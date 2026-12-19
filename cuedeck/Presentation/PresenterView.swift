@@ -74,7 +74,7 @@ struct PresenterView: View {
             .frame(height: 200)
 
             HStack(spacing: 12) {
-                Button("Bildschirme tauschen (S)") { perform(.swapScreens) }
+                Button("Bildschirme tauschen\(keyHint(.swapScreens))") { perform(.swapScreens) }
                     .disabled(controller.screenCount < 2)
                 Button(projectorButtonTitle) { perform(.toggleProjector) }
                 if !controller.timers.timers.isEmpty {
@@ -83,7 +83,7 @@ struct PresenterView: View {
                 Spacer()
                 Text("← → blättern · Nummer + ↩ springen")
                     .foregroundStyle(.secondary)
-                Button("Beenden (Esc)") { perform(.escape) }
+                Button("Beenden\(keyHint(.end))") { perform(.escape) }
             }
             .focusable(false)
         }
@@ -99,10 +99,16 @@ struct PresenterView: View {
     }
 
     private var projectorButtonTitle: String {
+        let hint = keyHint(.toggleProjector)
         if controller.screenCount < 2 {
-            return controller.projectorVisible ? "Beamer ausblenden (B)" : "Beamer einblenden (B)"
+            return (controller.projectorVisible ? "Beamer ausblenden" : "Beamer einblenden") + hint
         }
-        return controller.blackout ? "Beamer wieder zeigen (B)" : "Beamer schwarz (B)"
+        return (controller.blackout ? "Beamer wieder zeigen" : "Beamer schwarz") + hint
+    }
+
+    /// " (B)" with the first key assigned in the settings, or nothing if the action has no key.
+    private func keyHint(_ action: GlobalAction) -> String {
+        KeyBindingStore.shared.bindings[action].first.map { " (\(PresentationKey.displayName($0)))" } ?? ""
     }
 
     static func elapsed(from start: Date, to now: Date) -> String {

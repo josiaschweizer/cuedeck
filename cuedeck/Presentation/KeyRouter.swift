@@ -17,77 +17,50 @@ enum PresentationAction: Hashable {
     case switchSource(String)
 }
 
-enum PresentationKey: Hashable {
-    case code(UInt16)
-    case character(String)
-
-    /// Names usable in project.json; anything else must be a single character.
-    private static let named: [String: UInt16] = [
-        "space": 49, "return": 36, "enter": 76, "tab": 48, "esc": 53,
-        "left": 123, "right": 124, "down": 125, "up": 126,
-        "pageup": 116, "pagedown": 121, "home": 115, "end": 119,
-        "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97,
-        "f7": 98, "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111,
-        "num0": 82, "num1": 83, "num2": 84, "num3": 85, "num4": 86,
-        "num5": 87, "num6": 88, "num7": 89, "num8": 91, "num9": 92,
-    ]
-
-    init?(parsing text: String?) {
-        guard let raw = text?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
-        let lower = raw.lowercased()
-        if let code = Self.named[lower] {
-            self = .code(code)
-        } else if lower.count == 1 {
-            self = .character(lower)
-        } else {
-            return nil
-        }
-    }
-}
-
-/// Central key bindings for presenting, kept as a table instead of scattered checks so they can become
-/// configurable.
+/// Central key bindings for presenting, kept as a table instead of scattered checks. App-wide bindings come from
+/// `KeyBindingStore`, project bindings from project.json.
 struct KeyRouter {
     var bindings: [PresentationKey: PresentationAction]
-    /// Keys from project.json. They win over the standard bindings, but only while their action is applicable
-    /// (e.g. "stop" only while the timer runs). Otherwise the standard binding applies, so "1" can stop a timer
+    /// Keys from project.json. They win over the app-wide bindings, but only while their action is applicable
+    /// (e.g. "stop" only while the timer runs). Otherwise the app-wide binding applies, so "1" can stop a timer
     /// during the race and still be used for "number + return" otherwise. The first applicable action wins.
     var projectBindings: [PresentationKey: [PresentationAction]] = [:]
 
-    static let standard = KeyRouter(bindings: [
-        .code(124): .next,  // →
-        .code(125): .next,  // ↓
-        .code(121): .next,  // Page Down
-        .code(49): .next,  // Space
-        .code(123): .previous,  // ←
-        .code(126): .previous,  // ↑
-        .code(116): .previous,  // Page Up
-        .code(36): .confirm,  // Return
-        .code(76): .confirm,  // Enter (keypad)
-        .code(53): .escape,  // Esc
-        .character("b"): .toggleProjector,
-        .character("s"): .swapScreens,
-    ])
-
-    static func forProject(_ project: ProjectModel) -> KeyRouter {
-        var router = KeyRouter.standard
-        func bind(_ text: String?, _ action: PresentationAction) {
-            guard let key = PresentationKey(parsing: text) else { return }
-            router.projectBindings[key, default: []].append(action)
+    init(global: KeyBindings) {
+        var bindings: [PresentationKey: PresentationAction] = [:]
+        // Actions in their fixed order, so a key assigned twice (shown as a conflict) resolves predictably.
+        for action in GlobalAction.allCases {
+            for key in global[action].compactMap(PresentationKey.init(parsing:)) where bindings[key] == nil {
+                bindings[key] = action.presentationAction
+            }
         }
-        // Sorted so that keys bound twice resolve in a stable order.
+        self.bindings = bindings
+    }
+
+    init(project: ProjectModel, global: KeyBindings) {
+        self.init(global: global)
+        for (action, keys) in Self.projectKeys(project) {
+            for key in keys.compactMap(PresentationKey.init(parsing:)) {
+                projectBindings[key, default: []].append(action)
+            }
+        }
+    }
+
+    /// All project actions with their keys, sorted by id so that keys bound twice resolve in a stable order.
+    static func projectKeys(_ project: ProjectModel) -> [(PresentationAction, [String])] {
+        var result: [(PresentationAction, [String])] = []
         for (id, timer) in project.timers.sorted(by: { $0.key < $1.key }) {
-            bind(timer.stopKey, .toggleTimer(id))
+            result.append((.toggleTimer(id), timer.stopKeys))
         }
         for (id, group) in project.timerGroups.sorted(by: { $0.key < $1.key }) {
-            bind(group.startKey, .startGroup(id))
-            bind(group.resetKey, .resetGroup(id))
+            result.append((.startGroup(id), group.startKeys))
+            result.append((.resetGroup(id), group.resetKeys))
         }
         for (id, slot) in project.sources.sorted(by: { $0.key < $1.key }) {
-            bind(slot.switchKey, .switchSource(id))
+            result.append((.switchSource(id), slot.switchKeys))
         }
-        bind(project.settings.resetResultsKey, .resetResults)
-        return router
+        result.append((.resetResults, project.settings.resetResultsKey?.keys ?? []))
+        return result
     }
 
     /// Returns the action for a key press, or nil to pass the event on (e.g. ⌘Q).

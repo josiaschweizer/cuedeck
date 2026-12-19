@@ -25,22 +25,33 @@ enum BlockFont {
         return .systemFont(ofSize: size, weight: nsWeight)
     }
 
-    private static func face(_ name: String?) -> String {
+    /// Weight names as stored in `style.weight`, lightest first, matching the bundled Geist faces.
+    static let weights = ["thin", "extralight", "light", "regular", "medium", "semibold", "bold", "extrabold", "black"]
+
+    static func face(_ name: String?) -> String {
         switch name?.lowercased() {
+        case "thin": "Thin"
+        case "extralight": "ExtraLight"
         case "light": "Light"
         case "medium": "Medium"
         case "semibold": "SemiBold"
         case "bold": "Bold"
+        case "extrabold": "ExtraBold"
+        case "black": "Black"
         default: "Regular"
         }
     }
 
     private static func weight(_ name: String?) -> NSFont.Weight {
         switch name?.lowercased() {
+        case "thin": .thin
+        case "extralight": .ultraLight
         case "light": .light
         case "medium": .medium
         case "semibold": .semibold
         case "bold": .bold
+        case "extrabold": .heavy
+        case "black": .black
         default: .regular
         }
     }

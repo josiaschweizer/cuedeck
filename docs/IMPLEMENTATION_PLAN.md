@@ -31,7 +31,7 @@ We build what can fail first, then the race on slide 02 end to end. The editor c
 | 2 · Presenting | 12-27 – 12-28 | Projector, presenter view, navigation, fade | done 12-19 (testing) |
 | 3 · Timers and live picture | 12-29 – 12-31 | Blocks, timers, results, screen block | done 12-19 (test pending) |
 | Code cleanup | 12-19 | CLAUDE.md, formatting, English code and docs | done 12-19 |
-| 4 · Editor and keys | 01-02 – 01-03 | Palette, inspector, key bindings | open |
+| 4 · Editor and keys | 01-02 – 01-03 | Palette, inspector, key bindings, hide slide | done 12-19 (test pending) |
 | 5 · Real deck | 01-04 | Positions from Figma, slides 02/22/32 | open |
 | 6 · Dress rehearsal, fixes | 01-05 – 01-06 | Classroom test | open |
 | Finished and tested | 2027-01-06 | | |
@@ -61,13 +61,15 @@ All 18 Must requirements should be in by 2027-01-03; nothing new after that.
     - Save results immediately when stopped; result block with "?:??".
     - Screen block with source slot, main and fallback source, automatic connection and "not connected".
     - Acceptance: race on slide 02 and recap on slide 32 work; blocks still live directly in `project.json`.
-5. **Editor and keys (01-02 – 01-03)**, F9, F10, F11, F19 – open
-    - Palette, drag blocks, move, resize; inspector; notes field per slide (notes field exists already).
-    - Settings window with "press key", export and import `settings.json`.
+5. **Editor and keys (01-02 – 01-03)**, F3, F9, F10, F11, F19 – done 12-19, test by Josia pending
+    - Palette from the block registry (click or drag), select, move, resize with handles, snapping, arrow keys, duplicate (⌘D), delete (⌫), undo/redo.
+    - Inspector: block geometry in slide pixels, per-type properties and text style; timer groups, timers and source slots with their keys.
+    - Settings window (⌘,) with "Taste drücken", any number of keys per action, conflict warnings, export and import `settings.json`. App-wide keys on the Mac, project keys in `project.json` (see README decisions).
+    - Hide/unhide slides in the editor, dimmed in the slide list.
 6. **Real deck (01-04):** take frame positions from Figma, place blocks on slides 02, 22, 32, assign clicker keys.
 7. **Dress rehearsal (01-05 – 01-06):** in the classroom with projector, both iPhones (hotspot only if AirPlay is used) and switching to the fallback source. Bug fixes only.
 
-If time gets short, the editor gets slimmer first: blocks via number fields in the inspector instead of dragging, key export and import last. Hidden slides are already skipped while presenting; a button to hide slides in the editor is still missing (F3, Could).
+Reordering and deleting slides (rest of F3, Could) are still missing.
 
 ## Risks and fallbacks
 

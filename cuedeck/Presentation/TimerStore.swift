@@ -101,13 +101,14 @@ final class TimerStore {
         onResultsChanged?(results)
     }
 
-    /// Takes over changes made in the document, e.g. a results reset from the editor.
-    func update(
-        timers newTimers: [String: TimerDef], groups newGroups: [String: TimerGroup],
-        results newResults: [String: Double?]
-    ) {
+    /// Takes over timer definitions edited in the document.
+    func update(timers newTimers: [String: TimerDef], groups newGroups: [String: TimerGroup]) {
         if newTimers != timers { timers = newTimers }
         if newGroups != groups { groups = newGroups }
+    }
+
+    /// Takes over results changed outside the presentation, e.g. a reset from the editor menu.
+    func replaceResults(_ newResults: [String: Double?]) {
         if newResults != results { results = newResults }
     }
 

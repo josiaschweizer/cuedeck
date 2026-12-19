@@ -1,13 +1,13 @@
 import Foundation
 
-/// Blocks, timers and sources loaded from a separate JSON file, until the block editor exists.
+/// Blocks, timers and sources loaded from a separate JSON file, e.g. positions measured in Figma.
 /// Slides are addressed by their number as shown in the slide list ("2", "32"), because slide ids are UUIDs.
 nonisolated struct BlockImport: Decodable {
     var slides: [String: [Block]]?
     var timerGroups: [String: TimerGroup]?
     var timers: [String: TimerDef]?
     var sources: [String: SourceSlot]?
-    var resetResultsKey: String?
+    var resetResultsKey: KeyList?
 
     enum ImportError: LocalizedError {
         case unreadable(String)

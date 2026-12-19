@@ -4,7 +4,7 @@ import SwiftUI
 /// Window that intercepts presentation keys before SwiftUI controls see them.
 final class PresentationWindow: NSWindow {
     /// Resolves a key press; set by the session so project keys and their current applicability are used.
-    var resolveKey: (NSEvent) -> PresentationAction? = { KeyRouter.standard.action(for: $0) }
+    var resolveKey: (NSEvent) -> PresentationAction? = { _ in nil }
     var onAction: ((PresentationAction) -> Void)?
     /// Projector only: left click goes forward, right click goes back.
     var clickNavigates = false

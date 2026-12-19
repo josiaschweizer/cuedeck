@@ -10,7 +10,8 @@ nonisolated struct ProjectModel: Codable, Equatable {
     var timerGroups: [String: TimerGroup] = [:]
     var timers: [String: TimerDef] = [:]
     var sources: [String: SourceSlot] = [:]
-    /// Stopped times in seconds; nil means not stopped yet.
+    /// Stopped times in seconds; nil means not stopped yet. Only read when opening and written when saving; while
+    /// the document is open the current results live in `ResultsStore`, out of reach of undo.
     var results: [String: Double?] = [:]
     /// Incremented on every results change; decides whether the journal is newer than the file.
     var resultsRevision: Int = 0
@@ -30,15 +31,27 @@ nonisolated extension ProjectModel {
         resultsRevision = (try? container.decodeIfPresent(Int.self, forKey: .resultsRevision)) ?? 0
     }
 
-    var clearedResults: [String: Double?] {
-        Dictionary(uniqueKeysWithValues: timers.keys.map { ($0, Double?.none) })
+    /// Takes over the journal's results if they are newer than the ones in the file. Returns true if it did.
+    @discardableResult
+    mutating func adoptResults(from record: ResultsJournal.Record?) -> Bool {
+        guard let record, record.revision > resultsRevision else { return false }
+        results = record.results
+        resultsRevision = record.revision
+        return true
+    }
+
+    /// A readable id such as "timer3" that is not in `existing`; ids appear in project.json and block references.
+    static func uniqueID<Value>(_ prefix: String, in existing: [String: Value]) -> String {
+        var number = existing.count + 1
+        while existing["\(prefix)\(number)"] != nil { number += 1 }
+        return "\(prefix)\(number)"
     }
 }
 
 nonisolated struct ProjectSettings: Codable, Equatable {
     var fadeMs: Int = 300
     var presentationScreen: String = "auto"
-    var resetResultsKey: String?
+    var resetResultsKey: KeyList?
 
     init() {}
 
@@ -46,7 +59,7 @@ nonisolated struct ProjectSettings: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         fadeMs = (try? container.decodeIfPresent(Int.self, forKey: .fadeMs)) ?? 300
         presentationScreen = (try? container.decodeIfPresent(String.self, forKey: .presentationScreen)) ?? "auto"
-        resetResultsKey = try? container.decodeIfPresent(String.self, forKey: .resetResultsKey)
+        resetResultsKey = try? container.decodeIfPresent(KeyList.self, forKey: .resetResultsKey)
     }
 }
 
@@ -96,6 +109,8 @@ nonisolated struct Block: Codable, Equatable, Identifiable {
     var style: TextStyle?
     /// Screen block: draws a Dynamic Island capsule on top of the live picture.
     var island: Bool?
+    /// Screen block: "#RRGGBB" behind the picture, visible without a signal and around a "fit" picture.
+    var background: String?
 
     init(id: String = UUID().uuidString, type: String, x: Double, y: Double, w: Double, h: Double) {
         self.id = id
@@ -121,13 +136,24 @@ nonisolated struct Block: Codable, Equatable, Identifiable {
         placeholder = try? container.decodeIfPresent(String.self, forKey: .placeholder)
         style = try? container.decodeIfPresent(TextStyle.self, forKey: .style)
         island = try? container.decodeIfPresent(Bool.self, forKey: .island)
+        background = try? container.decodeIfPresent(String.self, forKey: .background)
+    }
+
+    var frame: BlockFrame {
+        get { BlockFrame(x: x, y: y, w: w, h: h) }
+        set {
+            x = newValue.x
+            y = newValue.y
+            w = newValue.w
+            h = newValue.h
+        }
     }
 }
 
 nonisolated struct TextStyle: Codable, Equatable {
     /// Font family, e.g. "Geist Mono"; falls back to the system font if not installed.
     var font: String?
-    /// "regular", "medium", "semibold" or "bold".
+    /// One of `BlockFont.weights`, e.g. "light", "regular", "medium".
     var weight: String?
     /// Percent of the font size, as in Figma (e.g. -2).
     var letterSpacing: Double?
@@ -140,8 +166,31 @@ nonisolated struct TextStyle: Codable, Equatable {
 
 nonisolated struct TimerGroup: Codable, Equatable {
     var label: String?
-    var startKey: String?
-    var resetKey: String?
+    var startKey: KeyList?
+    var resetKey: KeyList?
+
+    init(label: String? = nil, startKey: KeyList? = nil, resetKey: KeyList? = nil) {
+        self.label = label
+        self.startKey = startKey
+        self.resetKey = resetKey
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        label = try? container.decodeIfPresent(String.self, forKey: .label)
+        startKey = try? container.decodeIfPresent(KeyList.self, forKey: .startKey)
+        resetKey = try? container.decodeIfPresent(KeyList.self, forKey: .resetKey)
+    }
+
+    var startKeys: [String] {
+        get { startKey?.keys ?? [] }
+        set { startKey = KeyList.optional(newValue) }
+    }
+
+    var resetKeys: [String] {
+        get { resetKey?.keys ?? [] }
+        set { resetKey = KeyList.optional(newValue) }
+    }
 }
 
 nonisolated struct TimerDef: Codable, Equatable {
@@ -149,9 +198,10 @@ nonisolated struct TimerDef: Codable, Equatable {
     var group: String = ""
     /// Only "stopwatch" exists; other modes become new values here.
     var mode: String = "stopwatch"
-    var stopKey: String?
+    /// Stops the timer; pressed again on the timer's slide, it resumes.
+    var stopKey: KeyList?
 
-    init(label: String, group: String, mode: String = "stopwatch", stopKey: String? = nil) {
+    init(label: String, group: String, mode: String = "stopwatch", stopKey: KeyList? = nil) {
         self.label = label
         self.group = group
         self.mode = mode
@@ -163,7 +213,12 @@ nonisolated struct TimerDef: Codable, Equatable {
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
         group = (try? container.decodeIfPresent(String.self, forKey: .group)) ?? ""
         mode = (try? container.decodeIfPresent(String.self, forKey: .mode)) ?? "stopwatch"
-        stopKey = try? container.decodeIfPresent(String.self, forKey: .stopKey)
+        stopKey = try? container.decodeIfPresent(KeyList.self, forKey: .stopKey)
+    }
+
+    var stopKeys: [String] {
+        get { stopKey?.keys ?? [] }
+        set { stopKey = KeyList.optional(newValue) }
     }
 }
 
@@ -172,9 +227,9 @@ nonisolated struct SourceSlot: Codable, Equatable {
     var label: String = ""
     var sources: [SourceRef] = []
     /// Cycles to the slot's next source (main → fallback → main …).
-    var switchKey: String?
+    var switchKey: KeyList?
 
-    init(label: String, sources: [SourceRef], switchKey: String? = nil) {
+    init(label: String, sources: [SourceRef], switchKey: KeyList? = nil) {
         self.label = label
         self.sources = sources
         self.switchKey = switchKey
@@ -184,7 +239,12 @@ nonisolated struct SourceSlot: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
         sources = (try? container.decodeIfPresent([SourceRef].self, forKey: .sources)) ?? []
-        switchKey = try? container.decodeIfPresent(String.self, forKey: .switchKey)
+        switchKey = try? container.decodeIfPresent(KeyList.self, forKey: .switchKey)
+    }
+
+    var switchKeys: [String] {
+        get { switchKey?.keys ?? [] }
+        set { switchKey = KeyList.optional(newValue) }
     }
 }
 

@@ -12,7 +12,12 @@ struct CuedeckApp: App {
         }
         .commands {
             PresentationCommands()
+            BlockCommands()
             LabCommands()
+        }
+
+        Settings {
+            SettingsView()
         }
 
         Window("Prototyp-Labor", id: "lab") {
@@ -43,12 +48,33 @@ struct PresentationCommands: Commands {
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(startPresentation == nil)
             Divider()
+            Button(documentActions?.currentSlideHidden == true ? "Folie einblenden" : "Folie ausblenden") {
+                documentActions?.toggleSlideHidden?()
+            }
+            .disabled(documentActions?.toggleSlideHidden == nil)
             Button("Folie ersetzen …") { documentActions?.replaceSlide?() }
                 .disabled(documentActions?.replaceSlide == nil)
             Button("Bausteine aus JSON laden …") { documentActions?.importBlocks() }
                 .disabled(documentActions == nil)
             Button("Ergebnisse zurücksetzen …") { documentActions?.resetResults() }
                 .disabled(documentActions == nil)
+        }
+    }
+}
+
+/// Block commands in the Edit menu. Delete has no menu shortcut: a plain ⌫ there would also fire while typing in
+/// a text field; the slide area handles ⌫ itself.
+struct BlockCommands: Commands {
+    @FocusedValue(\.documentActions) private var documentActions
+
+    var body: some Commands {
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Baustein duplizieren") { documentActions?.duplicateBlock?() }
+                .keyboardShortcut("d", modifiers: .command)
+                .disabled(documentActions?.duplicateBlock == nil)
+            Button("Baustein löschen") { documentActions?.deleteBlock?() }
+                .disabled(documentActions?.deleteBlock == nil)
         }
     }
 }

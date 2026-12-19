@@ -24,18 +24,25 @@ final class PresentationController {
     @ObservationIgnored let timers: TimerStore
     @ObservationIgnored let sources: SourceHub
     @ObservationIgnored private(set) var router: KeyRouter
+    @ObservationIgnored private var project: ProjectModel
+    @ObservationIgnored private var globalBindings: KeyBindings
     @ObservationIgnored private(set) var slotLabels: [String: String]
 
-    init(project: ProjectModel, assets: [String: Data], startIndex: Int) {
+    init(
+        project: ProjectModel, results: [String: Double?], assets: [String: Data], startIndex: Int,
+        keyBindings: KeyBindings
+    ) {
         let slides = project.slides
         self.slides = slides
         self.assets = assets
         self.fadeMs = project.settings.fadeMs
         self.index = 0
         self.images = SlideImageCache(slides: slides.map { assets[$0.file] }, pixelWidth: 1920)
-        self.timers = TimerStore(timers: project.timers, groups: project.timerGroups, results: project.results)
+        self.timers = TimerStore(timers: project.timers, groups: project.timerGroups, results: results)
         self.sources = SourceHub(slots: project.sources)
-        self.router = KeyRouter.forProject(project)
+        self.project = project
+        self.globalBindings = keyBindings
+        self.router = KeyRouter(project: project, global: keyBindings)
         self.slotLabels = project.sources.mapValues(\.label)
         let start = min(max(startIndex, 0), max(slides.count - 1, 0))
         // A hidden start slide falls through to the next visible one.
@@ -121,11 +128,18 @@ final class PresentationController {
         if !slides.indices.contains(index) { index = max(slides.count - 1, 0) }
     }
 
-    /// Takes over timer definitions, results and key bindings edited while presenting. Source slots stay
-    /// as they were, so running captures are not torn down.
+    /// Takes over timer definitions and key bindings edited while presenting. Source slots stay as they were, so
+    /// running captures are not torn down. Results come separately (`TimerStore.replaceResults`).
     func replaceProject(_ project: ProjectModel) {
-        timers.update(timers: project.timers, groups: project.timerGroups, results: project.results)
-        router = KeyRouter.forProject(project)
+        timers.update(timers: project.timers, groups: project.timerGroups)
+        self.project = project
+        router = KeyRouter(project: project, global: globalBindings)
+    }
+
+    /// Takes over app-wide key bindings changed in the settings while presenting.
+    func replaceKeyBindings(_ bindings: KeyBindings) {
+        globalBindings = bindings
+        router = KeyRouter(project: project, global: bindings)
     }
 
     /// Resuming is limited to the slide that shows the timer: elsewhere the stop key is a digit again, so typing
@@ -134,7 +148,7 @@ final class PresentationController {
         current?.blocks.contains { $0.type == "timer" && $0.timer == timer } ?? false
     }
 
-    /// Whether a project key's action makes sense right now; otherwise the key falls back to its standard
+    /// Whether a project key's action makes sense right now; otherwise the key falls back to its app-wide
     /// meaning (see `KeyRouter`).
     func canPerform(_ action: PresentationAction) -> Bool {
         switch action {

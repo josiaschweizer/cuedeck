@@ -1,6 +1,6 @@
 # Blocks in project.json – example
 
-As of 2026-12-19. Until the editor exists (phase 4), blocks, timers and sources live directly in `project.json`. There are two ways to get them into a project.
+As of 2026-12-19. Since phase 4 blocks, timers and sources are edited in the app (palette, inspector, settings). They still live in `project.json`, and loading them from a JSON file still works, e.g. for positions measured in Figma. There are two ways to get them into a project from a file.
 
 ## Option 1 (recommended): "Bausteine aus JSON laden …"
 
@@ -87,15 +87,17 @@ Slides 2 and 32 match the Figma deck exactly (measured on the 1920 × 1080 canva
 | --- | --- | --- |
 | `timer` | `timer` (id from `timers`), `style` | Stopwatch m:ss, 0:00 until started |
 | `timerResult` | `timer`, `placeholder` (default `?:??`), `style` | Stopped time, the placeholder before that |
-| `screen` | `source` (id from `sources`), `fill` (`fill` = fill the frame, `fit` = show everything), `radius` (corner radius in pixels of the 1920-wide slide), `island` (`true` draws a Dynamic Island capsule, 120 × 34 px, 20 px below the top edge) | Live picture; "nicht verbunden" without a signal |
+| `screen` | `source` (id from `sources`), `fill` (`fill` = fill the frame, `fit` = show everything), `radius` (corner radius in pixels of the 1920-wide slide), `island` (`true` draws a Dynamic Island capsule, 120 × 34 px, 20 px below the top edge), `background` (hex color behind the picture, default black) | Live picture; "nicht verbunden" without a signal |
 
-**`style`** (all optional): `font` (font family, e.g. `Geist Mono`; if not installed, the system font is used, monospaced for mono families), `weight` (`light`, `regular`, `medium`, `semibold`, `bold`), `size` (font size in pixels of the 1920-wide slide; without it, sized to the block height), `letterSpacing` (percent of the font size, as in Figma, e.g. `-2`), `color` as hex (`#C7ED16`), `align` (`left`, `center`, `right`). Digits are always monospaced, so a running timer does not jitter.
+**`style`** (all optional): `font` (font family, e.g. `Geist Mono`; if not installed, the system font is used, monospaced for mono families), `weight` (`thin`, `extralight`, `light`, `regular`, `medium`, `semibold`, `bold`, `extrabold`, `black`), `size` (font size in pixels of the 1920-wide slide; without it, sized to the block height), `letterSpacing` (percent of the font size, as in Figma, e.g. `-2`), `color` as hex (`#C7ED16`), `align` (`left`, `center`, `right`). Digits are always monospaced, so a running timer does not jitter.
 
 All sizes (positions in percent, font sizes, radii and the island in slide pixels) scale with the stage, so the editor, projector and presenter previews look identical.
 
 **Timers:** `label`, `group` (id from `timerGroups`), `mode` (only `stopwatch` today), `stopKey` (stops the timer; pressed again it resumes from the stopped time).
 **Groups:** `label`, `startKey` (starts all timers of the group), `resetKey` (all back to 0:00).
 **Source slots:** `label`, `sources` (first = main source, others = fallbacks), `switchKey` (to the next source).
+
+Every key field (`startKey`, `resetKey`, `stopKey`, `switchKey`, `resetResultsKey`) takes one key as a string or several as an array, e.g. `"stopKey": ["2", "pagedown"]`.
 
 Source `usb`:
 
@@ -109,7 +111,7 @@ Source `window`: `"match"` is part of the window title or app name (default `Air
 
 Allowed are single characters (`"g"`, `"1"`) and names: `space`, `return`, `enter`, `tab`, `esc`, `left`, `right`, `up`, `down`, `pageup`, `pagedown`, `home`, `end`, `f1`–`f12`, `num0`–`num9` (keypad).
 
-Project keys take precedence, but only while the action makes sense; otherwise the standard binding applies:
+Project keys take precedence, but only while the action makes sense; otherwise the app-wide binding from the settings (⌘,) applies:
 
 | Action | Only applies when … | Otherwise |
 | --- | --- | --- |

@@ -8,6 +8,7 @@ Cuedeck is a native macOS document app (Swift, SwiftUI) for presentations with l
 SVG slides exported from Figma, plus live blocks on top (timers, timer results, live iPhone screens).
 First use: a school presentation on 2027-01-07. Feature freeze: 2027-01-03.
 
+- Handover and current status: `docs/STATUS.md` (read first)
 - Requirements: `docs/REQUIREMENTS.md` (F1–F23, N1–N10)
 - Block JSON format: `docs/BLOCKS-EXAMPLE.md`
 - Phases and status: `docs/IMPLEMENTATION_PLAN.md`
@@ -93,6 +94,7 @@ Key principles:
 ## Docs
 
 - Keep `README.md` (status table, what works, key bindings, decisions) up to date when a phase or feature changes.
+- Update `docs/STATUS.md` whenever a phase, a decision or an open item changes.
 - Record notable technical decisions in the README's decisions table: date, topic, decision and reason.
 - Plain, short sentences. Markdown tables for structured data.
 

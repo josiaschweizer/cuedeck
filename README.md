@@ -4,6 +4,7 @@ Native macOS app (Swift, SwiftUI) for presentations with live content: SVG slide
 
 More documents:
 
+- [docs/STATUS.md](docs/STATUS.md) – handover: current state, decisions, open items (read first)
 - [CLAUDE.md](CLAUDE.md) – code guidelines (language, style, comments, build)
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) – full requirements analysis (F1–F23, N1–N10, data model, iPhone sources, scope)
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) – phases, schedule, risks, open items with status
@@ -19,7 +20,7 @@ More documents:
 | 2 · Presenting (projector, presenter view, navigation, fade) | done, performance fixes in, Josia is testing |
 | 3 · Timers and live picture on slides | done (clean build), **test by Josia pending** |
 | Code cleanup (CLAUDE.md, formatting, English) | done |
-| 4 · Editor (palette, inspector) and key bindings (F19) | open |
+| 4 · Editor (palette, inspector), key bindings (F19), hide slide | done (clean build), **test by Josia pending** |
 | 5 · Real deck (positions from Figma, slides 02/22/32) | open |
 | 6 · Dress rehearsal in the classroom (01-05 – 01-06) | open |
 
@@ -32,27 +33,36 @@ More documents:
 - Projector: borderless full screen on the second screen (otherwise the main screen), black, fitted to 16:9, cursor hidden, cross-fade (default 300 ms from `settings.fadeMs`).
 - Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens.
 - Connecting or disconnecting a screen rearranges the windows automatically.
-- Hidden slides are skipped while presenting (the editor has no hide button yet).
+- Hide a slide: toolbar button (eye), right-click in the slide list or **Präsentation › Folie ausblenden**. Hidden slides are dimmed with an eye icon in the list and skipped while presenting (a direct jump with number + ↩ still reaches them).
 - Prototype lab (menu Window › Prototyp-Labor, ⇧⌘L): iPhone via USB, window capture (AirPlay), SVG comparison native vs. WebKit.
 - **Blocks** (phase 3) form a live layer above the slide, positioned in percent of the 16:9 stage, identical at any resolution. They cross-fade with the slide while the live picture keeps running. Visible in the editor (static), on the projector and in the presenter view (current and next slide).
 - **Timer block:** stopwatch without limit, displayed as m:ss. Every timer belongs to a group; the group's start key starts all its timers, each timer has its own stop key (pressed again, the timer resumes from the stopped time; the result only counts from the next stop), reset per group. State is central in `TimerStore`, so projector and presenter view show exactly the same time. Text style (font family, weight, size, letter spacing, color, alignment) comes from `project.json` in slide pixels.
 - **Result block:** shows a timer's stopped time on another slide, "?:??" before that. Results are saved immediately when stopped (journal file plus immediate autosave, see decisions). "Ergebnisse zurücksetzen …" in the Präsentation menu (editor) and as a button in the presenter view, both with confirmation.
 - **Screen block:** shows a source slot live (iPhone via USB or window capture, e.g. AirPlay), fill mode `fill`/`fit`, corner radius and an optional Dynamic Island capsule adjustable. The picture extends 1 slide pixel past the block on every side and uses circular corners like the SVG, so no hairline of the slide's placeholder shows between picture and phone frame. Each slot has a main and a fallback source, switchable by key. Connects by itself when plugged in (otherwise retries every 2 s). Several blocks and views share one capture per source. Without a signal: "nicht verbunden".
 - The presenter view also shows all timers (running in green, stopped in bold) and the state of each source slot (connected, USB/window, device name, fallback active).
-- Blocks come from `project.json` for now, most easily via **Präsentation › Bausteine aus JSON laden …** (see [docs/BLOCKS-EXAMPLE.md](docs/BLOCKS-EXAMPLE.md)). Unknown block types and broken entries are skipped instead of making the file unreadable.
+- **Block editor** (phase 4): a palette above the slide lists the registry's block types (Timer, Ergebnis, Bildschirm). Click adds a block in the slide center, dragging drops it where it lands. A new block references the first timer or source slot; if the project has none, one is created. On the slide: click selects, drag moves, eight handles resize, snapping to the slide edges and center and to other blocks' edges and centers with pink guides (hold ⌥ to switch it off). Arrow keys move the selected block by 1 px (⇧ 10 px), ⌘D duplicates (20 px offset), ⌫ deletes, Esc deselects. Unselected blocks have a dashed outline so invisible ones can be found. Every change is one undo step (⌘Z / ⇧⌘Z, named in the Edit menu). While presenting, the editor layer is gone and blocks are locked.
+- **Inspector** (right side panel, toolbar button to hide it), three tabs. *Baustein*: position and size in slide pixels; timer and group (timer block), timer and placeholder (result block), source slot, fill/fit, corner radius, Dynamic Island and background color (screen block); text style with font family, weight (Thin to Black), size, color, letter spacing and alignment. Without a selection it lists the slide's blocks. *Timer*: groups (name, start and reset keys), timers (name, group, stop/resume keys, current result), reset-results keys. *Quellen*: source slots with name, main and fallback sources (USB with optional device name match, or window capture with a title/app match), reorder, remove, release a remembered device, switch keys. Changes apply at once and are saved in the document; text fields apply on ↩ or when leaving the field, color wells after a short pause, so typing is not one undo step per letter.
+- **Settings** (⌘,, menu Cuedeck › Einstellungen): all presentation actions with any number of keys each. "Taste drücken" records the next key, including Esc, Space, Page Up/Down, F5, B and period from a clicker. Keys used by more than one action are marked orange with the other actions listed. "Standard wiederherstellen", "Exportieren …" and "Importieren …" (`settings.json`). The lower part shows the keys of the project in the front window (groups, timers, source slots, reset results) and edits them in that document.
+- Blocks can still be loaded from a JSON file via **Präsentation › Bausteine aus JSON laden …** (see [docs/BLOCKS-EXAMPLE.md](docs/BLOCKS-EXAMPLE.md)), handy for positions measured in Figma. Unknown block types and broken entries are skipped instead of making the file unreadable.
 
-### Key bindings (defaults, central in `KeyRouter`, configurable later via F19)
+### Key bindings
 
-| Action | Keys |
+Two levels, both editable in the settings window (⌘,):
+
+- **App-wide** (stored on this Mac, exportable as `settings.json`): actions that work in every project. Defaults:
+
+| Action | Default keys |
 | --- | --- |
-| Next | → ↓ Page Down, Space, left click on the projector |
-| Previous | ← ↑ Page Up, right click |
-| Jump | number + ↩ (e.g. "22" + ↩); discarded after 2 s without input |
-| Esc | discards a typed number, otherwise ends the presentation |
-| B | hide/show projector (with two screens: black out the projector) |
-| S | swap screens |
+| Weiter (next) | → ↓ Page Down, Space; left click on the projector |
+| Zurück (previous) | ← ↑ Page Up; right click |
+| Springen (jump) | number, then ↩ or Enter (e.g. "22" ↩); a number is discarded after 2 s without input |
+| Beenden (end) | Esc; discards a typed number first |
+| Beamer schwarz / ausblenden | B, period (common "blank screen" keys of clickers); with one screen hides the projector window |
+| Bildschirme tauschen | S |
 
-Project keys from `project.json` (example file: G, R, 1, 2, A, D) take precedence but only apply while the action makes sense; otherwise the default binding applies. So "1" stops timer 1 during the race and types a slide number otherwise.
+Digits always type a slide number unless a key is assigned to something else.
+
+- **Project** (stored in `project.json`, also editable in the inspector): keys of the project's groups, timers, source slots and "reset results". Each can have several keys. They take precedence but only apply while the action makes sense; otherwise the app-wide binding applies. So "1" stops timer 1 during the race and types a slide number otherwise. Example file: G, R, 1, 2, A, D.
 
 | Action (example file) | Key | Only applies when … |
 | --- | --- | --- |
@@ -63,7 +73,7 @@ Project keys from `project.json` (example file: G, R, 1, 2, A, D) take precedenc
 | Switch source (iPhone A / B) | A / D | the slot has more than one source |
 | Reset results | free (`resetResultsKey`) | always, with confirmation |
 
-In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while the slide area has focus; in the notes field the arrow keys do not change slides.
+In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while the slide area has focus; with a block selected, the arrow keys move the block instead. In the notes field and the inspector the arrow keys do not change slides.
 
 ## Decisions and findings
 
@@ -79,16 +89,24 @@ In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while th
 | 12-19 | Font | Geist and Geist Mono (v1.10.0, official vercel/geist-font release, SIL Open Font License) are bundled: static TTFs without italics in `cuedeck/Resources/Fonts/` with the license `Geist-OFL.txt`, about 2.4 MB, registered for the app process at launch (`App/BundledFonts.swift`), so nothing has to be installed on the presentation Mac. Blocks pick the family and weight from `style.font` / `style.weight` (matched by face name, so Light is not replaced by ExtraLight). If a font is missing, SF Mono / the system font with the same weight is used. The slide SVGs contain text as paths, so the font only matters for blocks. |
 | 12-19 | iPhone in the frame | The live picture is scaled into the "Screen Platzhalter" rectangle from Figma (348 × 748 px, radius 54) with aspect fill. iPhone Pro and Pro Max have the same aspect ratio (about 19.5:9), so both appear the same size and only about 1 % is cropped. Showing them at "real" size was dropped because the projector scale is arbitrary anyway and the two phones would differ. A black Dynamic Island capsule (`"island": true`) is drawn on top, because screen capture does not include it. |
 | 12-19 | Slide 2 layout | Positions measured in Figma and taken over exactly (see docs/BLOCKS-EXAMPLE.md). The design had one timer in the center gap; the race needs two, so they are stacked there (72 px Geist Mono Medium, −2 %), colored like the titles above the phones (Google Maps #F3F6EC, FindMySpot #C7ED16). Placeholder without signal: black (like the screen in the slide) with "nicht verbunden" in Geist Mono 22 px. |
+| 12-19 | Slide 2 frames in Figma | Phone frames black with a 6 px stroke; the screen placeholder is black without a dashed outline, 348 × 748 px, corner radius 54. The live picture is scaled into exactly this placeholder. |
 | 12-19 | Keys | Arrow keys as defaults; clickers with Page Up/Down work with that. Which keys the real clicker sends: open. |
 | 12-19 | Version control | Josia handles Git. Claude runs no git commands. |
 | 12-19 | Saving results | `FileDocument` saves via AppKit autosave at a time it chooses and rewrites the whole ZIP with all slides. So there are two paths: (1) On stop, a small journal file per project is written first (`~/Library/Containers/ch.josia.cuedeck/Data/Library/Application Support/Cuedeck/Results/<projectId>.json`, atomic, about 1 ms). (2) Then the document changes and Cuedeck triggers an autosave immediately. On open, the journal wins if its `resultsRevision` is higher than the file's (status bar: "Timer-Ergebnisse aus der Sicherung wiederhergestellt"). New fields `projectId` and `resultsRevision` in `project.json`. |
 | 12-19 | Live picture on slides | Screen blocks use their own feeds (`USBFeed`, `WindowFeed`) instead of the lab sources: frames go via `AVCaptureVideoDataOutput` or ScreenCaptureKit to one `AVSampleBufferDisplayLayer` per display. Reason: a CALayer can only live in one place, but the same iPhone appears on the projector, "current" and "next" at once. One capture per source; the last frame is kept for new displays. |
-| 12-19 | Keys in the project | Timer, group and source keys live in `project.json` for now (F19 UI follows in phase 4). They only apply when the action fits (stop only while the timer runs, etc.), so "1"/"2" and number + ↩ work side by side. |
+| 12-19 | Keys in the project | Timer, group and source keys live in `project.json`. They only apply when the action fits (stop only while the timer runs, etc.), so "1"/"2" and number + ↩ work side by side. |
 | 12-19 | iPhone assignment | Bug from the first test: with one iPhone both slots showed the same picture, because equal sources (`{"type": "usb"}`) shared one capture. Now every USB slot without `match`/`deviceId` gets its own capture and its own device: the first iPhone goes to the first slot (order by slot id), the next one to the next slot, otherwise "nicht verbunden". A slot remembers its iPhone and gets it back after replugging. Slots with `match`/`deviceId` take precedence. |
 | 12-19 | Resuming timers | Josia's decision: pressing the stop key again resumes a stopped timer from its stopped time (e.g. stopped too early). The saved result is cleared ("?:??"); the new one counts from the next stop. Resuming only works on the slide that shows the timer; elsewhere the key stays a digit, so "32" + ↩ does not restart the timer bound to "2". |
 | 12-19 | Fallback source | Switching only by key, no automatic switch: an unexpected picture change in front of the audience would be worse than a visible "not connected" that is switched deliberately. The presenter view shows the state of each slot. |
 | 12-19 | Code language | `CLAUDE.md` applies: identifiers, comments, log messages and docs in English; UI strings in German directly in code. The existing code was converted in one cleanup pass after phase 3, together with `swift format` and renaming "Beamer" to "Projector" in code. |
 | 12-19 | App icon | Created separately: dark variant with a glass look ("slide and iPhone", calm, frosted glass), colors `#03201C` / `#C7ED16`, in all 10 sizes in the AppIcon set. A document icon for `.cuedeck` is still missing. |
+| 12-19 | Where keys live | Rule: actions that refer to something in the project (a group, a timer, a source slot, the project's results) keep their keys in `project.json`, so they travel with the file. Navigation and screen actions (next, previous, jump, end, projector, swap) are app-wide, stored in the user defaults of the Mac (`keyBindings`) and exchanged via `settings.json` (`{"version": 1, "keyBindings": {"next": ["right", …], …}}`). Actions missing from stored or imported settings keep their defaults, unknown key names are dropped. The settings window shows both levels and warns about keys used twice. |
+| 12-19 | Several keys per action | Project key fields (`startKey`, `resetKey`, `stopKey`, `switchKey`, `resetResultsKey`) accept a string or an array of strings. One key is still written as a string, so existing files and the example JSON stay unchanged and older builds still read them. |
+| 12-19 | Undo | SwiftUI registers an undo step for every write through the `FileDocument` binding (documented in the SDK), so the editor writes once per user action: drags and resizes show a live preview and write on release, text fields write on ↩ or leaving the field, color wells after 300 ms without change. Each write gets an action name ("Baustein verschieben"). Timer results are not part of this (see "Results and undo"). |
+| 12-19 | Results and undo | Josia's decision: ⌘Z / ⇧⌘Z never change timer results; only "Ergebnisse zurücksetzen …" clears them. Because SwiftUI turns every document write into an undo step and undo restores whole snapshots, results no longer live in the document value while it is open. `ResultsStore` (one per window) holds them: loaded on open from the file or the newer journal, written on every stop/resume/reset to `ResultsJournal` first, then the document is marked changed with `updateChangeCount` (no undo step) and autosaved. `CuedeckDocument.fileWrapper` merges the journal's results into project.json when its revision is newer. Crash safety is unchanged: journal on disk within a millisecond, file soon after. |
+| 12-19 | Block registry | `BlockRegistry` now holds `BlockType` entries: title, SF Symbol, default size in slide pixels, a `configure` function in the block's own file (fills defaults, may create a timer or source slot) and the view. The palette lists the registry, so a new block type still needs one file and one entry. |
+| 12-19 | Editor layer | Blocks still render through the same `SlideStage` as on the projector. A separate `BlockEditorLayer` on top handles selection, handles and drops, only in the editor and only while not presenting, so the projector never gets edit chrome. Positions stay in percent of the slide; the inspector shows slide pixels like Figma. |
+| 12-19 | Screen block background | Read "backing" as the color behind the live picture: new optional `background` (hex) on screen blocks, used for the "nicht verbunden" placeholder and around a "fit" picture; default black. |
 
 ## Code structure
 
@@ -101,20 +119,41 @@ Everything under `cuedeck/` is part of the app target automatically.
 **Document/**
 - `CuedeckDocument.swift` – `FileDocument` for `.cuedeck`: reads and writes the ZIP archive (`project.json` plus `slides/*.svg`), defines `UTType.cuedeck`.
 - `ProjectModel.swift` – data model of `project.json` (settings, slides with notes/hidden/blocks, timers, timer groups, source slots, results); tolerant of missing fields.
+- `ProjectModel+Editing.swift`, `ProjectModel+Titles.swift` – adding groups, timers and slots with readable ids; labels for the UI.
+- `KeyList.swift` – one or several key names, read from a string or an array.
+- `BlockFrame.swift` – a block's position and size in percent.
 - `ResultsJournal.swift` – crash-safe copy of the timer results per project in Application Support.
-- `DocumentAutosave.swift` – triggers an autosave right after a timer stops.
+- `ResultsStore.swift` – the open document's timer results, kept out of the undoable document value; journal first, then autosave.
+- `DocumentAutosave.swift` – marks the document changed (without an undo step) and autosaves right after a timer stops.
 - `BlockImport.swift` – "Bausteine aus JSON laden": blocks per slide number, timers, groups, sources.
 - `ZipArchive.swift` – minimal ZIP reader and writer without third-party code (Deflate or Stored, own CRC32).
 
 **Blocks/**
-- `BlockRegistry.swift` – maps `type` to a view; a new block type = a new file plus one entry.
+- `BlockRegistry.swift`, `BlockType.swift` – block types with palette title, symbol, default size, defaults and view; a new block type = a new file plus one entry.
 - `BlockContext.swift`, `EnvironmentValues+Blocks.swift` – what blocks need to draw (timers, sources, results) and the stage scale (width / 1920).
 - `TimerBlockView.swift`, `TimerResultBlockView.swift`, `ScreenBlockView.swift` – the three block types.
 - `BlockText.swift`, `BlockFont.swift`, `Color+Hex.swift` – text styled from `project.json` (font family and weight with system fallback, size in slide pixels, letter spacing, color, alignment).
 - `LiveVideoView.swift` – one display of a source slot (its own `AVSampleBufferDisplayLayer`).
 
 **Views/**
-- `DocumentView.swift` – main window: slide list with thumbnails, current slide, notes field, keyboard navigation, slide import, starting the presentation.
+- `DocumentView.swift` – main window: slide list with thumbnails (hidden slides dimmed), block palette, editable slide, notes field, inspector, keyboard navigation and block keys, slide import, starting the presentation.
+- `FlowLayout.swift` – wrapping layout for key chips.
+
+**Editor/**
+- `EditableSlideStage.swift` – the editor's slide: `SlideStage` plus the editing layer, with a live preview while dragging.
+- `BlockEditorLayer.swift` – selection, outlines, moving, resize handles, snapping guides, drop target for the palette.
+- `BlockSnapping.swift`, `ResizeHandle.swift`, `BlockPreview.swift` – snapping to slide and block edges, the eight handles, the frame during a drag.
+- `BlockPalette.swift` – block types from the registry, click or drag.
+- `SlideEditing.swift`, `ProjectEditor.swift` – add, move, nudge, duplicate, delete, hide slide; every change through the document binding with an undo name.
+- `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `SourceSettingsView.swift` – the inspector and its three tabs.
+- `CommitTextField.swift`, `DeferredColorPicker.swift` – inputs that write once instead of per keystroke or per color step.
+
+**Settings/**
+- `SettingsView.swift` – settings window (⌘,): app-wide keys, export/import, keys of the front project.
+- `GlobalAction.swift`, `KeyBindings.swift`, `KeyBindingStore.swift` – app-wide actions, their keys and defaults, stored in user defaults, `settings.json`.
+- `KeyAssignments.swift` – all actions with their keys, for conflict warnings; writes project keys back.
+- `KeyRecorder.swift`, `KeyListEditor.swift` – "Taste drücken" and the key chips.
+- `ActiveDocument.swift` – the document window that was key last, for the project part of the settings window.
 
 **Slides/**
 - `SlideView.swift` – single SVG slide at 16:9, either native (`NSImageView`) or WebKit; contains `SlideWebView` (WKWebView without mouse interaction and without a white background).
@@ -123,7 +162,8 @@ Everything under `cuedeck/` is part of the app target automatically.
 
 **Presentation/**
 - `PresentationController.swift` – central presentation state: current slide, next/previous (skipping hidden ones), jump by number + Enter, start time, window state.
-- `KeyRouter.swift` – key binding table mapping key presses to actions (basis for F19); project keys from `project.json` take precedence while the action fits.
+- `KeyRouter.swift` – key binding table mapping key presses to actions, built from the app-wide bindings and the project's keys; project keys take precedence while the action fits.
+- `PresentationKey.swift` – key names ("pagedown", "f5", "g"), recording from a key press, German display names.
 - `TimerStore.swift` – central state of all timers (start, stop, reset, results).
 - `LivePanel.swift` – timers and source state in the presenter view.
 - `PresentationSession.swift` – opens and places the projector and presenter windows, forwards keys and clicks, reacts to screen changes, ends the presentation.
@@ -176,6 +216,23 @@ Outside `cuedeck/`: `CLAUDE.md`, `.swift-format`, `Cuedeck-Info.plist` (document
 9. Crash test: stop the timers, immediately run `killall -9 cuedeck` in Terminal, restart the app, open the project → slide 32 shows the times.
 10. "Ergebnisse zurücksetzen …" (menu or button in the presenter view) → confirmation → slide 32 shows "?:??" again.
 
+## Testing phase 4
+
+1. Build and run (⌘R), open a project with slides. The inspector is on the right, the palette above the slide.
+2. Click **Timer** in the palette: a timer block "0:00" appears in the slide center and is selected. The *Timer* tab now has "Gruppe 1" and "Timer 1".
+3. Drag the block: it follows the mouse and snaps to the slide center (pink line). Hold ⌥: no snapping. Drag a corner handle: the size changes.
+4. Arrow keys move the block by 1 px, ⇧ + arrow by 10 px; the X/Y fields in the inspector follow. ⌘Z undoes step by step ("Baustein verschieben" in the Edit menu), ⇧⌘Z redoes.
+5. Drag **Bildschirm** from the palette onto the slide: a phone-sized block appears where it was dropped, with slot "iPhone 1". In the inspector set "Einpassen", radius 0, island off, a background color.
+6. Select the timer block: set font Geist, weight Bold, size 120, a color, alignment left. The slide shows it at once.
+7. ⌘D duplicates the selected block, ⌫ deletes it, Esc deselects. Clicking empty slide area deselects too.
+8. Save (⌘S), close, reopen: positions, sizes and styles are exactly the same.
+9. Toolbar eye button: the slide is dimmed in the list with an eye icon. Present from the slide before it: "next" skips it. Unhide via right-click.
+10. ⌘, opens the settings. At "Weiter", click "Taste drücken" and press the clicker button (or F5): it appears as a chip. Assign B to "Bildschirme tauschen": both rows warn in orange. Remove it again.
+11. "Exportieren …" writes `settings.json`; change a key, "Importieren …" restores it. "Standard wiederherstellen" brings back the defaults.
+12. The lower part of the settings shows the open project's keys (e.g. after **Bausteine aus JSON laden …** with `docs/blocks-example.json`: G, R, 1, 2, A, D). Add "pagedown" as a second stop key of FindMySpot; it also appears in the inspector's *Timer* tab.
+13. Results and undo: stop a timer while presenting, end the presentation, move a block, press ⌘Z several times. The block goes back, the result on the result slide stays. Only "Ergebnisse zurücksetzen …" clears it.
+14. Present (⌘↩): no outlines or handles on projector or presenter view; the editor layer is gone until the presentation ends. The new keys work (e.g. the recorded clicker key goes to the next slide).
+
 ## Project settings
 
 Everything is set in files, nothing needs clicking in Xcode:
@@ -193,7 +250,7 @@ Everything is set in files, nothing needs clicking in Xcode:
 
 ## Next steps
 
-1. Josia tests phase 3 (section "Testing phase 3") and presenting after the performance fix.
-2. Phase 4: editor (palette, drag, resize, duplicate, delete, inspector), settings window for keys with "press key", `settings.json` export/import, "hide slide" button.
-3. Phase 5: import all 33 slides, take frame positions from Figma, blocks on slides 02, 22, 32.
+1. Josia tests phase 3 and phase 4 (sections "Testing phase 3" and "Testing phase 4") and presenting after the performance fix.
+2. Find out which keys the real clicker sends and record them in the settings (⌘,).
+3. Slide 22, then phase 5: import all 33 slides, take frame positions from Figma, blocks on slides 02, 22, 32.
 4. Open: second iPhone for the USB double test, clicker keys, dress rehearsal date, document icon, test on another Mac.

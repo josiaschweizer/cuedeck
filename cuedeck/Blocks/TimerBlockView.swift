@@ -21,4 +21,10 @@ struct TimerBlockView: View {
             BlockText(text: TimerStore.format(0), block: block)
         }
     }
+
+    nonisolated static func configure(_ block: inout Block, in project: inout ProjectModel) {
+        block.timer = project.firstOrNewTimer()
+        block.style = TextStyle(
+            font: "Geist Mono", weight: "medium", letterSpacing: -2, size: 72, color: "#FFFFFF", align: "center")
+    }
 }

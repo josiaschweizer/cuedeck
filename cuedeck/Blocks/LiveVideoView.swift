@@ -7,6 +7,7 @@ struct LiveVideoView: NSViewRepresentable {
     let fanout: FrameFanout
     var fill = true
     var cornerRadius: CGFloat = 0
+    var background = NSColor.black
 
     func makeNSView(context: Context) -> LiveVideoHost {
         LiveVideoHost()
@@ -16,6 +17,8 @@ struct LiveVideoView: NSViewRepresentable {
         view.attach(to: fanout)
         view.displayLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         view.layer?.cornerRadius = cornerRadius
+        view.layer?.backgroundColor = background.cgColor
+        view.displayLayer.backgroundColor = background.cgColor
     }
 
     static func dismantleNSView(_ view: LiveVideoHost, coordinator: ()) {

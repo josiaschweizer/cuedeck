@@ -14,4 +14,11 @@ extension Color {
             blue: Double(rgb & 0xFF) / 255,
             opacity: hasAlpha ? Double(value & 0xFF) / 255 : 1)
     }
+
+    /// "#RRGGBB" in sRGB, as stored in project.json; opacity is dropped.
+    var hexString: String {
+        let color = NSColor(self).usingColorSpace(.sRGB) ?? .white
+        let channels = [color.redComponent, color.greenComponent, color.blueComponent].map { min(max($0, 0), 1) }
+        return "#" + channels.map { String(format: "%02X", Int(($0 * 255).rounded())) }.joined()
+    }
 }

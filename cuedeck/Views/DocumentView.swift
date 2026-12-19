@@ -1,12 +1,15 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Main window of a project: slide list on the left, current slide with speaker notes on the right.
-/// Arrow keys and space change slides while the slide area has focus.
+/// Main window of a project: slide list on the left, current slide with block palette and speaker notes in the
+/// middle, inspector on the right. Arrow keys change slides while the slide area has focus, or move the selected
+/// block.
 struct DocumentView: View {
     @Binding var document: CuedeckDocument
     let fileURL: URL?
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.controlActiveState) private var controlActiveState
     @State private var index = 0
     @State private var presentation: PresentationSession?
     @State private var windowID = UUID()
@@ -16,10 +19,19 @@ struct DocumentView: View {
     @State private var importingBlocks = false
     @State private var replacingSlide: Int?
     @State private var confirmingResultsReset = false
+    @State private var resultsStore = ResultsStore()
+    @State private var selectedBlockID: String?
+    @State private var showsInspector = true
+    @State private var inspectorTab = InspectorView.Tab.block
     @FocusState private var canvasFocused: Bool
 
     private var slides: [Slide] { document.project.slides }
     private var currentSlide: Slide? { slides.indices.contains(index) ? slides[index] : nil }
+    private var editor: ProjectEditor { ProjectEditor(document: $document, undoManager: undoManager) }
+    private var editing: SlideEditing { SlideEditing(editor: editor, slideIndex: index) }
+    /// Blocks are locked while presenting.
+    private var isEditable: Bool { presentation == nil }
+    private var documentTitle: String { fileURL?.deletingPathExtension().lastPathComponent ?? "Unbenannt" }
 
     var body: some View {
         NavigationSplitView {
@@ -43,9 +55,23 @@ struct DocumentView: View {
                         // Native thumbnails: one web view per list row would be too heavy.
                         SlideView(data: document.assets[slide.file], renderer: .native)
                             .frame(width: 112)
+                            .opacity(slide.hidden ? 0.35 : 1)
+                            .overlay(alignment: .bottomTrailing) {
+                                if slide.hidden {
+                                    Image(systemName: "eye.slash.fill")
+                                        .font(.caption)
+                                        .padding(3)
+                                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+                                        .padding(3)
+                                }
+                            }
                     }
                     .tag(i)
+                    .help(slide.hidden ? "Ausgeblendet: wird beim Präsentieren übersprungen" : "")
                     .contextMenu {
+                        Button(slide.hidden ? "Folie einblenden" : "Folie ausblenden") {
+                            editing.setHidden(!slide.hidden, slide: i)
+                        }
                         Button("Folie ersetzen …") { replacingSlide = i }
                     }
                 }
@@ -53,12 +79,18 @@ struct DocumentView: View {
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
             VStack(spacing: 0) {
+                BlockPalette(isEnabled: isEditable && currentSlide != nil) { typeID in
+                    selectedBlockID = editing.add(type: typeID)
+                    canvasFocused = true
+                }
+                Divider()
                 ZStack {
                     Color(nsColor: .underPageBackgroundColor)
                     if let slide = currentSlide {
-                        SlideStage(
-                            deck: slides.map { document.assets[$0.file] }, index: index,
-                            blocks: slide.blocks
+                        EditableSlideStage(
+                            deck: slides.map { document.assets[$0.file] }, index: index, blocks: slide.blocks,
+                            isEditable: isEditable, selection: $selectedBlockID, editing: editing,
+                            onActivate: { canvasFocused = true }
                         )
                         .environment(\.blockContext, editorBlockContext)
                         .padding(24)
@@ -72,14 +104,7 @@ struct DocumentView: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($canvasFocused)
-                .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in
-                    step(-1)
-                    return .handled
-                }
-                .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in
-                    step(1)
-                    return .handled
-                }
+                .onKeyPress(phases: [.down, .repeat], action: handleCanvasKey)
                 .onTapGesture { canvasFocused = true }
 
                 Divider()
@@ -94,7 +119,8 @@ struct DocumentView: View {
                         Text(statusMessage).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("← → blättern").foregroundStyle(.secondary)
+                    Text(selectedBlockID == nil ? "← → blättern" : "Pfeiltasten verschieben · Esc hebt Auswahl auf")
+                        .foregroundStyle(.secondary)
                 }
                 .font(.callout)
                 .padding(.horizontal, 12)
@@ -104,6 +130,14 @@ struct DocumentView: View {
             .fileImporter(isPresented: $importingBlocks, allowedContentTypes: [.json]) { result in
                 importBlocks(result)
             }
+            .inspector(isPresented: $showsInspector) {
+                InspectorView(
+                    project: document.project, results: resultsStore.results, editing: editing,
+                    isEditable: isEditable,
+                    selection: $selectedBlockID, tab: $inspectorTab
+                )
+                .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
+            }
         }
         .toolbar {
             ToolbarItemGroup {
@@ -111,11 +145,21 @@ struct DocumentView: View {
                     .disabled(index <= 0)
                 Button("Weiter", systemImage: "chevron.right") { step(1) }
                     .disabled(index >= slides.count - 1)
+                Button(
+                    currentSlide?.hidden == true ? "Folie einblenden" : "Folie ausblenden",
+                    systemImage: currentSlide?.hidden == true ? "eye" : "eye.slash"
+                ) {
+                    toggleCurrentSlideHidden()
+                }
+                .help("Ausgeblendete Folien werden beim Präsentieren übersprungen")
+                .disabled(currentSlide == nil)
                 Button("Präsentieren", systemImage: "play.rectangle.fill") { startPresentation() }
                     .help("Präsentation ab aktueller Folie starten (⌘↩)")
                     .disabled(slides.isEmpty || presentation != nil)
                 Button("Folien importieren", systemImage: "plus.rectangle.on.rectangle") { importing = true }
                 Button("Prototyp-Labor", systemImage: "flask") { openWindow(id: "lab") }
+                Button("Inspektor", systemImage: "sidebar.trailing") { showsInspector.toggle() }
+                    .help("Inspektor ein- oder ausblenden")
             }
         }
         .fileImporter(
@@ -127,15 +171,37 @@ struct DocumentView: View {
         .onAppear {
             canvasFocused = true
             recoverResults()
+            ActiveDocument.shared.activate(id: windowID, title: documentTitle, editor: editor)
+        }
+        .onDisappear {
+            ActiveDocument.shared.deactivate(id: windowID)
+        }
+        .onChange(of: controlActiveState) { _, state in
+            if state == .key { ActiveDocument.shared.activate(id: windowID, title: documentTitle, editor: editor) }
+        }
+        .onChange(of: index) {
+            selectedBlockID = nil
         }
         .onChange(of: document.project.slides) { _, newSlides in
             presentation?.controller.replaceSlides(newSlides, assets: document.assets)
+            if let selectedBlockID, !(currentSlide?.blocks.contains { $0.id == selectedBlockID } ?? false) {
+                self.selectedBlockID = nil
+            }
         }
         .onChange(of: document.project) { _, project in
             presentation?.controller.replaceProject(project)
+            ActiveDocument.shared.update(id: windowID, project: project)
+        }
+        .onChange(of: resultsStore.results) { _, results in
+            presentation?.controller.timers.replaceResults(results)
+        }
+        .onChange(of: KeyBindingStore.shared.bindings) { _, bindings in
+            presentation?.controller.replaceKeyBindings(bindings)
         }
         .confirmationDialog("Ergebnisse zurücksetzen?", isPresented: $confirmingResultsReset) {
-            Button("Zurücksetzen", role: .destructive) { storeResults(document.project.clearedResults) }
+            Button("Zurücksetzen", role: .destructive) {
+                resultsStore.clear(timers: document.project.timers.keys, fileURL: fileURL)
+            }
         } message: {
             Text(
                 "Die gestoppten Zeiten aller Timer werden gelöscht. Ergebnis-Bausteine zeigen danach wieder «?:??»."
@@ -151,36 +217,66 @@ struct DocumentView: View {
                 id: windowID,
                 resetResults: { confirmingResultsReset = true },
                 importBlocks: { importingBlocks = true },
-                replaceSlide: slides.indices.contains(index) ? { replacingSlide = index } : nil))
+                replaceSlide: slides.indices.contains(index) ? { replacingSlide = index } : nil,
+                toggleSlideHidden: currentSlide == nil ? nil : { toggleCurrentSlideHidden() },
+                currentSlideHidden: currentSlide?.hidden ?? false,
+                duplicateBlock: selectedBlockID == nil || !isEditable ? nil : { duplicateSelectedBlock() },
+                deleteBlock: selectedBlockID == nil || !isEditable ? nil : { deleteSelectedBlock() }))
+    }
+
+    /// Arrow keys move the selected block (⇧ in larger steps), otherwise they change slides.
+    private func handleCanvasKey(_ press: KeyPress) -> KeyPress.Result {
+        if let id = selectedBlockID, isEditable {
+            let distance = press.modifiers.contains(.shift) ? 10.0 : 1.0
+            switch press.key {
+            case .leftArrow: editing.nudge(id, dx: -distance, dy: 0)
+            case .rightArrow: editing.nudge(id, dx: distance, dy: 0)
+            case .upArrow: editing.nudge(id, dx: 0, dy: -distance)
+            case .downArrow: editing.nudge(id, dx: 0, dy: distance)
+            case .delete, .deleteForward: deleteSelectedBlock()
+            case .escape: selectedBlockID = nil
+            default: return navigationKey(press)
+            }
+            return .handled
+        }
+        return navigationKey(press)
+    }
+
+    private func navigationKey(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.subtracting(.shift).isEmpty else { return .ignored }
+        switch press.key {
+        case .leftArrow, .upArrow, .pageUp: step(-1)
+        case .rightArrow, .downArrow, .pageDown, .space: step(1)
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    private func duplicateSelectedBlock() {
+        guard let id = selectedBlockID else { return }
+        selectedBlockID = editing.duplicate(id) ?? id
+    }
+
+    private func deleteSelectedBlock() {
+        guard let id = selectedBlockID else { return }
+        editing.delete(id)
+        selectedBlockID = nil
+    }
+
+    private func toggleCurrentSlideHidden() {
+        guard let slide = currentSlide else { return }
+        editing.setHidden(!slide.hidden, slide: index)
     }
 
     private var editorBlockContext: BlockContext {
-        BlockContext(results: document.project.results, slotLabels: document.project.sources.mapValues(\.label))
-    }
-
-    /// Writes the journal before touching the document: it is the copy that survives a crash.
-    private func storeResults(_ results: [String: Double?]) {
-        guard results != document.project.results else { return }
-        let revision = document.project.resultsRevision + 1
-        ResultsJournal.save(
-            ResultsJournal.Record(
-                projectId: document.project.projectId, revision: revision, results: results,
-                filePath: fileURL?.path, savedAt: .now))
-        document.project.results = results
-        document.project.resultsRevision = revision
-        DocumentAutosave.request(for: fileURL)
+        BlockContext(results: resultsStore.results, slotLabels: document.project.sources.mapValues(\.label))
     }
 
     /// Takes over results that were stopped but had not reached the file before a crash.
     private func recoverResults() {
-        guard let record = ResultsJournal.load(projectId: document.project.projectId, fileURL: fileURL),
-            record.revision > document.project.resultsRevision,
-            record.results != document.project.results
-        else { return }
-        document.project.projectId = record.projectId
-        document.project.results = record.results
-        document.project.resultsRevision = record.revision
-        statusMessage = "Timer-Ergebnisse aus der Sicherung wiederhergestellt."
+        if resultsStore.load(project: document.project, fileURL: fileURL) {
+            statusMessage = "Timer-Ergebnisse aus der Sicherung wiederhergestellt."
+        }
     }
 
     private func importBlocks(_ result: Result<URL, Error>) {
@@ -256,8 +352,11 @@ struct DocumentView: View {
     /// Starts presenting from the current slide.
     private func startPresentation() {
         guard !slides.isEmpty, presentation == nil else { return }
-        let controller = PresentationController(project: document.project, assets: document.assets, startIndex: index)
-        controller.timers.onResultsChanged = { storeResults($0) }
+        selectedBlockID = nil
+        let controller = PresentationController(
+            project: document.project, results: resultsStore.results, assets: document.assets, startIndex: index,
+            keyBindings: KeyBindingStore.shared.bindings)
+        controller.timers.onResultsChanged = { resultsStore.store($0, fileURL: fileURL) }
         let session = PresentationSession(controller: controller) { lastIndex in
             index = lastIndex
             presentation = nil
@@ -328,7 +427,19 @@ struct DocumentActions: Equatable {
     let importBlocks: () -> Void
     /// nil when there is no slide to replace.
     let replaceSlide: (() -> Void)?
-    static func == (a: Self, b: Self) -> Bool { a.id == b.id && (a.replaceSlide == nil) == (b.replaceSlide == nil) }
+    let toggleSlideHidden: (() -> Void)?
+    let currentSlideHidden: Bool
+    /// nil without a selected block or while presenting.
+    let duplicateBlock: (() -> Void)?
+    let deleteBlock: (() -> Void)?
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.id == b.id && (a.replaceSlide == nil) == (b.replaceSlide == nil)
+            && (a.toggleSlideHidden == nil) == (b.toggleSlideHidden == nil)
+            && a.currentSlideHidden == b.currentSlideHidden
+            && (a.duplicateBlock == nil) == (b.duplicateBlock == nil)
+            && (a.deleteBlock == nil) == (b.deleteBlock == nil)
+    }
 }
 
 /// Compared by window id so SwiftUI does not rebuild the menus on every change.
