@@ -256,8 +256,8 @@ How it is wired:
   `network.client`.
 - `scripts/release.sh <version> [--dry-run]`: archives a Release build with `MARKETING_VERSION=<version>` and
   `CURRENT_PROJECT_VERSION` = UTC timestamp (Sparkle compares that number), signs, zips, runs Sparkle's
-  `generate_appcast` (downloads the Sparkle tools into `build/sparkle-tools` on first use) and creates the GitHub release
-  `v<version>` with the zip and `appcast.xml` via `gh`. If a "Developer ID Application" certificate and the notary
+  `generate_appcast` with the private key you paste at the prompt (hidden input; or set `SPARKLE_PRIVATE_KEY`) (downloads the Sparkle tools into `build/sparkle-tools` on first use) builds `Cuedeck-<version>.dmg` with `hdiutil` (app plus an Applications link) and creates the GitHub release
+  `v<version>` with the zip, `appcast.xml` and the DMG via `gh`. Sparkle only uses the zip. If a "Developer ID Application" certificate and the notary
   profile `cuedeck-notary` exist, it exports with Developer ID, notarizes and staples automatically; otherwise the app
   keeps its development signature.
 
@@ -281,6 +281,12 @@ One-time setup (Josia):
 
 A release afterwards is one command: `scripts/release.sh 1.1` (test first with `--dry-run`). Installed apps find it within a day or
 via **Nach Updates suchen …**.
+
+Installing:
+
+1. Download `Cuedeck-<version>.dmg` from https://github.com/josiaschweizer/cuedeck/releases/latest and open it.
+2. Drag **Cuedeck** onto **Applications** ("Programme"), then eject the disk image.
+3. Start Cuedeck from Applications. Later versions arrive through **Cuedeck › Nach Updates suchen …**.
 
 Without Developer ID (first install on another Mac): macOS blocks the first launch. Open **System Settings › Privacy &
 Security** and click **Open Anyway** ("Dennoch öffnen"); since macOS 15, right-click › Open no longer bypasses this

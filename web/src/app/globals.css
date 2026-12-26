@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+    color-scheme: light dark;
+    --background: #f4f5f2;
+    --panel: #ffffff;
+    --control: #e6e9e3;
+    --line: #d5d9d2;
+    --text: #14201d;
+    --muted: #5d6965;
+    --accent: #0b6b52;
+    --on-accent: #ffffff;
+    --danger: #b3261e;
+    --warning: #9a5b00;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --background: #101614;
+        --panel: #18201d;
+        --control: #29332f;
+        --line: #303b37;
+        --text: #eef2ea;
+        --muted: #9ba8a2;
+        --accent: #c7ed16;
+        --on-accent: #03201c;
+        --danger: #ff8a80;
+        --warning: #ffb95c;
+    }
+}
+
+/* The presentation is dark whatever the system uses. */
+.always-dark {
+    color-scheme: dark;
+    --background: #101614;
+    --panel: #18201d;
+    --control: #29332f;
+    --line: #303b37;
+    --text: #eef2ea;
+    --muted: #9ba8a2;
+    --accent: #c7ed16;
+    --on-accent: #03201c;
+    --danger: #ff8a80;
+}
+
+@theme inline {
+    --color-background: var(--background);
+    --color-panel: var(--panel);
+    --color-control: var(--control);
+    --color-line: var(--line);
+    --color-text: var(--text);
+    --color-muted: var(--muted);
+    --color-accent: var(--accent);
+    --color-on-accent: var(--on-accent);
+    --color-danger: var(--danger);
+    --color-warning: var(--warning);
+    --color-selection: #2f7cf6;
+    --color-guide: #ff3d8b;
+    --font-sans: var(--font-geist-sans);
+    --font-mono: var(--font-geist-mono);
+}
+
+body {
+    background: var(--background);
+    color: var(--text);
+    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    font-size: 14px;
+}
+
+button:not(:disabled) {
+    cursor: pointer;
+}
+
+/*
+ * 16:9 stage that fits its parent. It is a size container, so 100cqw / 1920 is one slide pixel inside it and blocks
+ * look the same at every size.
+ */
+.stage-fit {
+    container-type: size;
+}
+
+.stage-fit > * {
+    width: min(100cqw, 100cqh * 16 / 9);
+}
+
+.stage {
+    container-type: inline-size;
+}

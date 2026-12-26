@@ -1,0 +1,42 @@
+# Cuedeck for the browser
+
+Browser version of the Mac app, for rehearsing and presenting on computers without macOS. It opens and saves the same
+`.cuedeck` files. Built with Next.js, React, TypeScript and Tailwind. There is no database yet: projects stay in the
+browser and are never uploaded.
+
+## Run
+
+```sh
+cd web
+pnpm install
+pnpm dev          # http://localhost:3000
+pnpm build        # production build, then pnpm start
+```
+
+Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`.
+
+## Differences from the Mac app
+
+| Topic | Browser |
+| --- | --- |
+| Live iPhone picture | Not available. Screen blocks show a placeholder; the keys to switch the source do nothing. |
+| Rehearsing | «Üben» starts with the presenter view in front; B shows the slide in full screen. |
+| Second screen | «Präsentieren» opens a projector window when the browser reports a second screen; the presenter view can also open it. Chrome and Edge can move it there after asking; otherwise drag it over. The first click makes it full screen. |
+| Esc | Chrome and Edge pass Esc to the app. In Safari and Firefox it leaves full screen, which ends the presentation. |
+| Saving | Chrome and Edge write to the opened file; after the first manual save, later changes are saved automatically. Other browsers download a copy. |
+| Projects | Every opened project is also kept in the browser (IndexedDB), listed on the start page and removable there. |
+
+## Structure
+
+| Folder in `src/` | Contents | Mac counterpart |
+| --- | --- | --- |
+| `app/` | Routes: `/` (projects) and `/decks/[id]` (editor), theme colors | `App/` |
+| `lib/` | File format, ZIP, timers, keys, snapping, slide bitmaps; no React state | `Document/`, `KeyRouter`, `SlideImageCache` |
+| `state/` | Stores: open deck with undo and saving, editor selection, key bindings | `CuedeckDocument`, `ResultsStore` |
+| `storage/` | `DeckRepository` and its IndexedDB implementation | – |
+| `components/stage/` | Slide with live blocks, used by editor and presentation | `Slides/`, `Blocks/` |
+| `components/editor/`, `presentation/`, `home/`, `ui/` | Screens and shared controls | `Views/`, `Presentation/`, `Settings/` |
+
+- A change to `project.json` in the Mac app has to be repeated in `lib/project.ts`. Unknown fields are kept.
+- A database is added by implementing `DeckRepository` and exporting it from `storage/deck-repository.ts`.
+- With Cache Components, Next.js keeps the previous page mounted but hidden, so effects must clean up after themselves.

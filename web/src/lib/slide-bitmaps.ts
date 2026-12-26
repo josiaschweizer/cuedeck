@@ -1,0 +1,91 @@
+/**
+ * Slides rendered to bitmaps. Figma's full-slide blur filters are too slow to redraw on every change, so each slide
+ * is drawn once and views copy the bitmap. Slides are identified by their bytes object, which is never mutated.
+ */
+type SVGBytes = Uint8Array<ArrayBuffer>;
+
+const maxCached = 8;
+const images = new WeakMap<SVGBytes, Promise<HTMLImageElement>>();
+const thumbnails = new WeakMap<SVGBytes, Promise<HTMLCanvasElement>>();
+/** Least recently used first. */
+const cache = new Map<SVGBytes, HTMLCanvasElement | Promise<HTMLCanvasElement>>();
+
+/** Wide enough for full screen on the current screen, limited to 4K. */
+function pixelWidth(): number {
+    const fitted = Math.min(screen.width, (screen.height * 16) / 9) * devicePixelRatio;
+    return Math.round(Math.min(3840, Math.max(1920, fitted)));
+}
+
+function loadImage(bytes: SVGBytes): Promise<HTMLImageElement> {
+    let loading = images.get(bytes);
+    if (!loading) {
+        // Browsers cannot draw an SVG without a size to a canvas.
+        const tag = new TextDecoder().decode(bytes.subarray(0, 4096)).match(/<svg\b[^>]*>/)?.[0] ?? "";
+        const part =
+            !tag || /\swidth=/.test(tag)
+                ? bytes
+                : new TextDecoder().decode(bytes).replace("<svg", '<svg width="1920" height="1080"');
+        const image = new Image();
+        image.src = URL.createObjectURL(new Blob([part], { type: "image/svg+xml" }));
+        loading = image.decode().then(() => image);
+        images.set(bytes, loading);
+    }
+    return loading;
+}
+
+async function draw(bytes: SVGBytes, width: number): Promise<HTMLCanvasElement> {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = Math.round((width * 9) / 16);
+    const context = canvas.getContext("2d");
+    if (!context) return canvas;
+    try {
+        const image = await loadImage(bytes);
+        const scale = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
+        const w = image.naturalWidth * scale;
+        const h = image.naturalHeight * scale;
+        context.drawImage(image, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    } catch {
+        context.fillStyle = "#999";
+        context.font = `${width / 40}px sans-serif`;
+        context.textAlign = "center";
+        context.fillText("Folie lässt sich nicht anzeigen", width / 2, canvas.height / 2);
+    }
+    return canvas;
+}
+
+/** The slide's bitmap, or a promise while it is being drawn. */
+export function slideBitmap(bytes: SVGBytes): HTMLCanvasElement | Promise<HTMLCanvasElement> {
+    let entry = cache.get(bytes);
+    if (!entry) {
+        const drawing = draw(bytes, pixelWidth()).then((canvas) => {
+            if (cache.get(bytes) === drawing) cache.set(bytes, canvas);
+            return canvas;
+        });
+        entry = drawing;
+    }
+    cache.delete(bytes);
+    cache.set(bytes, entry);
+    for (const oldest of cache.keys()) {
+        if (cache.size <= maxCached) break;
+        cache.delete(oldest);
+    }
+    return entry;
+}
+
+export async function prefetchBitmaps(slides: (SVGBytes | undefined)[]) {
+    for (const bytes of slides) if (bytes) await slideBitmap(bytes);
+}
+
+let thumbnailQueue: Promise<unknown> = Promise.resolve();
+
+/** 320 px wide picture; drawn one after the other to keep the page responsive. */
+export function slideThumbnail(bytes: SVGBytes): Promise<HTMLCanvasElement> {
+    let drawing = thumbnails.get(bytes);
+    if (!drawing) {
+        drawing = thumbnailQueue.then(() => draw(bytes, 320));
+        thumbnailQueue = drawing;
+        thumbnails.set(bytes, drawing);
+    }
+    return drawing;
+}

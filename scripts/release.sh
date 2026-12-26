@@ -77,10 +77,37 @@ ZIP="$OUT/Cuedeck-$VERSION.zip"
 run mkdir -p "$OUT/appcast"
 run ditto -c -k --keepParent "$APP" "$ZIP"
 run cp "$ZIP" "$OUT/appcast/"
-# Signs the archive with the private EdDSA key from the login keychain (created once with generate_keys).
-run "$TOOLS/bin/generate_appcast" \
-  --download-url-prefix "https://github.com/$RELEASES_REPO/releases/download/v$VERSION/" "$OUT/appcast"
+# Signs the archive with the private EdDSA key, pasted at the prompt (or from SPARKLE_PRIVATE_KEY) and passed on
+# stdin, so it never lands in a file, the shell history or this script's output.
+echo "+ generate_appcast --ed-key-file - --download-url-prefix https://github.com/$RELEASES_REPO/releases/download/v$VERSION/"
+if ! $DRY_RUN; then
+  SPARKLE_KEY="${SPARKLE_PRIVATE_KEY:-}"
+  if [[ -z "$SPARKLE_KEY" ]]; then
+    read -rs "SPARKLE_KEY?Sparkle private key (input hidden): "
+    echo
+  fi
+  if [[ -z "$SPARKLE_KEY" ]]; then
+    echo "No key entered, aborting." >&2
+    exit 1
+  fi
+  print -r -- "$SPARKLE_KEY" | "$TOOLS/bin/generate_appcast" --ed-key-file - \
+    --download-url-prefix "https://github.com/$RELEASES_REPO/releases/download/v$VERSION/" "$OUT/appcast"
+  unset SPARKLE_KEY
+fi
+
+# Disk image for first installs: the app next to an Applications link, to drag across. Sparkle keeps using the zip.
+DMG="$OUT/Cuedeck-$VERSION.dmg"
+DMG_STAGE="$OUT/dmg"
+run mkdir -p "$DMG_STAGE"
+run ditto "$APP" "$DMG_STAGE/Cuedeck.app"
+run ln -s /Applications "$DMG_STAGE/Applications"
+run hdiutil create -volname Cuedeck -srcfolder "$DMG_STAGE" -fs HFS+ -format UDZO -ov "$DMG"
+if $USE_DEVELOPER_ID; then
+  run codesign --sign "Developer ID Application" --timestamp "$DMG"
+  run xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+  run xcrun stapler staple "$DMG"
+fi
 
 run gh release create "v$VERSION" --repo "$RELEASES_REPO" --title "Cuedeck $VERSION" \
-  --notes "Cuedeck $VERSION" "$OUT/appcast/Cuedeck-$VERSION.zip" "$OUT/appcast/appcast.xml"
+  --notes "Cuedeck $VERSION" "$OUT/appcast/Cuedeck-$VERSION.zip" "$OUT/appcast/appcast.xml" "$DMG"
 echo "Done: v$VERSION"
