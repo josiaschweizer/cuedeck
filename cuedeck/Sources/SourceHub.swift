@@ -110,6 +110,10 @@ final class SourceHub {
         return claims
     }
 
+    private func deviceNumber(ofSlot slot: String) -> Int? {
+        slots.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.firstIndex(of: slot).map { $0 + 1 }
+    }
+
     /// Equal sources share a feed. A USB source without device id or name means "any free iPhone", so two
     /// slots like that must get separate feeds; otherwise both would show the same phone.
     private func feedKey(for slot: String) -> String? {
@@ -121,16 +125,22 @@ final class SourceHub {
     /// Creates feeds for the active sources, drops unused ones and wires each feed to its slots.
     private func rebuild() {
         guard running else { return }
-        var wanted: [String: SourceRef] = [:]
+        var wanted: [String: (ref: SourceRef, slot: String)] = [:]
         for slot in slots.keys {
-            if let ref = activeRef(for: slot), let key = feedKey(for: slot) { wanted[key] = ref }
+            if let ref = activeRef(for: slot), let key = feedKey(for: slot) { wanted[key] = (ref, slot) }
         }
         for (key, feed) in feeds where wanted[key] == nil {
             feed.disconnect()
             feeds[key] = nil
         }
-        for (key, ref) in wanted where feeds[key] == nil {
-            feeds[key] = ref.type == "window" ? WindowFeed(ref: ref) : USBFeed(ref: ref)
+        for (key, entry) in wanted where feeds[key] == nil {
+            let ref = entry.ref
+            if ref.type == "window" {
+                feeds[key] = WindowFeed(ref: ref)
+            } else {
+                let isNumbered = (ref.deviceId ?? "").isEmpty && (ref.match ?? "").isEmpty
+                feeds[key] = USBFeed(ref: ref, deviceNumber: isNumbered ? deviceNumber(ofSlot: entry.slot) : nil)
+            }
         }
         for (key, feed) in feeds {
             let targets = slots.keys.sorted()

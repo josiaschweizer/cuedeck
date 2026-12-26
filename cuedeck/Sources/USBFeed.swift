@@ -22,8 +22,12 @@ final class USBFeed: LiveFeed {
     @ObservationIgnored private var errorObserver: NSObjectProtocol?
     private let sessionQueue = DispatchQueue(label: "ch.josia.cuedeck.usb-feed")
 
-    init(ref: SourceRef) {
+    /// Position in the device manager this feed shows; nil for sources that name a device themselves.
+    let deviceNumber: Int?
+
+    init(ref: SourceRef, deviceNumber: Int? = nil) {
         self.ref = ref
+        self.deviceNumber = deviceNumber
         sink = CaptureSink(targets: targets)
         output.alwaysDiscardsLateVideoFrames = true
         // YUV avoids a color conversion; the display layer renders it directly.
@@ -137,10 +141,15 @@ final class USBFeed: LiveFeed {
         ref.match.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Exact device id first, then a name match, then this feed's previous phone, then the first free one.
+    /// Exact device id or name match first, then the phone at this feed's device number.
     private func pick(from devices: [AVCaptureDevice], avoiding claims: DeviceClaims) -> AVCaptureDevice? {
         if explicitDeviceID != nil || explicitMatch != nil {
             return devices.first { reserves($0) && !claims.inUse.contains($0.uniqueID) }
+        }
+        if let deviceNumber {
+            // Strict: "Gerät 2" shows only that phone, so replugging never swaps the frames.
+            guard let wanted = DeviceOrderStore.shared.device(number: deviceNumber) else { return nil }
+            return devices.first { $0.uniqueID == wanted.id && !claims.inUse.contains($0.uniqueID) }
         }
         let free = devices.filter { !claims.inUse.contains($0.uniqueID) && !claims.reserved.contains($0.uniqueID) }
         return free.first { $0.uniqueID == lastDeviceID } ?? free.first

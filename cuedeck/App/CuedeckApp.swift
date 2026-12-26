@@ -4,6 +4,7 @@ import SwiftUI
 struct CuedeckApp: App {
     init() {
         BundledFonts.register()
+        _ = AppUpdater.shared
     }
 
     var body: some Scene {
@@ -11,6 +12,7 @@ struct CuedeckApp: App {
             DocumentView(document: file.$document, fileURL: file.fileURL)
         }
         .commands {
+            UpdateCommands()
             PresentationCommands()
             BlockCommands()
             LabCommands()
@@ -19,6 +21,11 @@ struct CuedeckApp: App {
         Settings {
             SettingsView()
         }
+
+        Window("Geräte", id: "devices") {
+            DeviceManagerView()
+        }
+        .defaultSize(width: 520, height: 380)
 
         Window("Prototyp-Labor", id: "lab") {
             LabView()
@@ -32,6 +39,8 @@ struct LabCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .windowArrangement) {
+            Button("Gerätemanager …") { openWindow(id: "devices") }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
             Button("Prototyp-Labor") { openWindow(id: "lab") }
                 .keyboardShortcut("l", modifiers: [.command, .shift])
         }

@@ -27,7 +27,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
 - macOS 26.6 target, Swift 5 language mode, `MainActor` as default actor isolation, approachable concurrency.
 - The project uses Xcode's folder format (`project.xcproj`): any file under `cuedeck/` is part of the app
   automatically. Never edit the project file to add sources.
-- No third-party dependencies. Use Apple frameworks only (e.g. ZIP is implemented in `Document/ZipArchive.swift`).
+- No third-party dependencies except Sparkle (app updates, Swift package). Otherwise use Apple frameworks only
+  (e.g. ZIP is implemented in `Document/ZipArchive.swift`).
 - Josia handles version control. Do not commit, push or create branches unless asked.
 
 ## Architecture

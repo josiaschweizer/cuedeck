@@ -18,7 +18,7 @@ struct InspectorView: View {
             Picker("Bereich", selection: $tab) {
                 Text("Baustein").tag(Tab.block)
                 Text("Timer").tag(Tab.timers)
-                Text("Quellen").tag(Tab.sources)
+                Text("Geräte").tag(Tab.sources)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -27,7 +27,7 @@ struct InspectorView: View {
             switch tab {
             case .block: blockTab
             case .timers: TimerSettingsView(project: project, results: results, editor: editing.editor)
-            case .sources: SourceSettingsView(project: project, editor: editing.editor)
+            case .sources: DeviceSlotsView(project: project, editor: editing.editor)
             }
         }
     }

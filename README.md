@@ -41,7 +41,8 @@ More documents:
 - **Screen block:** shows a source slot live (iPhone via USB or window capture, e.g. AirPlay), fill mode `fill`/`fit`, corner radius and an optional Dynamic Island capsule adjustable. The picture extends 1 slide pixel past the block on every side and uses circular corners like the SVG, so no hairline of the slide's placeholder shows between picture and phone frame. Each slot has a main and a fallback source, switchable by key. Connects by itself when plugged in (otherwise retries every 2 s). Several blocks and views share one capture per source. Without a signal: "nicht verbunden".
 - The presenter view also shows all timers (running in green, stopped in bold) and the state of each source slot (connected, USB/window, device name, fallback active).
 - **Block editor** (phase 4): a palette above the slide lists the registry's block types (Timer, Ergebnis, Bildschirm). Click adds a block in the slide center, dragging drops it where it lands. A new block references the first timer or source slot; if the project has none, one is created. On the slide: click selects, drag moves, eight handles resize, snapping to the slide edges and center and to other blocks' edges and centers with pink guides (hold ⌥ to switch it off). Arrow keys move the selected block by 1 px (⇧ 10 px), ⌘D duplicates (20 px offset), ⌫ deletes, Esc deselects. Unselected blocks have a dashed outline so invisible ones can be found. Every change is one undo step (⌘Z / ⇧⌘Z, named in the Edit menu). While presenting, the editor layer is gone and blocks are locked.
-- **Inspector** (right side panel, toolbar button to hide it), three tabs. *Baustein*: position and size in slide pixels; timer and group (timer block), timer and placeholder (result block), source slot, fill/fit, corner radius, Dynamic Island and background color (screen block); text style with font family, weight (Thin to Black), size, color, letter spacing and alignment. Without a selection it lists the slide's blocks. *Timer*: groups (name, start and reset keys), timers (name, group, stop/resume keys, current result), reset-results keys. *Quellen*: source slots with name, main and fallback sources (USB with optional device name match, or window capture with a title/app match), reorder, remove, an **iPhone** picker per USB source ("Automatisch (nächstes freies)" or one of the connected phones; an assigned phone that is unplugged shows as "(nicht verbunden)"), switch keys. Changes apply at once and are saved in the document; text fields apply on ↩ or when leaving the field, color wells after a short pause, so typing is not one undo step per letter.
+- **Inspector** (right side panel, toolbar button to hide it), three tabs. *Baustein*: position and size in slide pixels; timer and group (timer block), timer and placeholder (result block), source slot, fill/fit, corner radius, Dynamic Island and background color (screen block); text style with font family, weight (Thin to Black), size, color, letter spacing and alignment. Without a selection it lists the slide's blocks. *Timer*: groups (name, start and reset keys), timers (name, group, stop/resume keys, current result), reset-results keys. *Geräte*: the project's device numbers ("Gerät 1", "Gerät 2", …), add or remove a number, and a button to the device manager. Changes apply at once and are saved in the document; text fields apply on ↩ or when leaving the field, color wells after a short pause, so typing is not one undo step per letter.
+- **Device manager** (toolbar button «Geräte», menu Window › Gerätemanager …, ⇧⌘I): every iPhone this Mac has seen, with a connected dot. Reorder by dragging or arrows; position N is "Gerät N". New phones are appended, unplugged ones can be removed. Stored app-wide in the user defaults, so a phone keeps its number across replugging and projects. Screen blocks pick "Gerät 1", "Gerät 2", … in the inspector.
 - **Settings** (⌘,, menu Cuedeck › Einstellungen): all presentation actions with any number of keys each. "Taste drücken" records the next key, including Esc, Space, Page Up/Down, F5, B and period from a clicker. Keys used by more than one action are marked orange with the other actions listed. "Standard wiederherstellen", "Exportieren …" and "Importieren …" (`settings.json`). The lower part shows the keys of the project in the front window (groups, timers, source slots, reset results) and edits them in that document.
 - Blocks can still be loaded from a JSON file via **Präsentation › Bausteine aus JSON laden …** (see [docs/BLOCKS-EXAMPLE.md](docs/BLOCKS-EXAMPLE.md)), handy for positions measured in Figma. Unknown block types and broken entries are skipped instead of making the file unreadable.
 
@@ -106,8 +107,9 @@ In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while th
 | 12-19 | Results and undo | Josia's decision: ⌘Z / ⇧⌘Z never change timer results; only "Ergebnisse zurücksetzen …" clears them. Because SwiftUI turns every document write into an undo step and undo restores whole snapshots, results no longer live in the document value while it is open. `ResultsStore` (one per window) holds them: loaded on open from the file or the newer journal, written on every stop/resume/reset to `ResultsJournal` first, then the document is marked changed with `updateChangeCount` (no undo step) and autosaved. `CuedeckDocument.fileWrapper` merges the journal's results into project.json when its revision is newer. Crash safety is unchanged: journal on disk within a millisecond, file soon after. |
 | 12-19 | Block registry | `BlockRegistry` now holds `BlockType` entries: title, SF Symbol, default size in slide pixels, a `configure` function in the block's own file (fills defaults, may create a timer or source slot) and the view. The palette lists the registry, so a new block type still needs one file and one entry. |
 | 12-19 | Editor layer | Blocks still render through the same `SlideStage` as on the projector. A separate `BlockEditorLayer` on top handles selection, handles and drops, only in the editor and only while not presenting, so the projector never gets edit chrome. Positions stay in percent of the slide; the inspector shows slide pixels like Figma. |
-| 12-19 | iPhone pinning | By default the first free iPhone goes to the first slot, which can swap phones after replugging. A USB source can now pin a phone by `deviceId` (`AVCaptureDevice.uniqueID`), chosen in Inspector › Quellen › iPhone and stored in project.json together with `deviceName` for display while unplugged. A pinned phone only ever goes to its slot: `SourceHub` reserves every assigned id, including inactive fallbacks, for slots set to automatic. Changes apply from the next presentation start. |
+| 12-19 | Device manager | Josia found per-slot sources (main/fallback, name match, device picker) too complicated. Now a simple app-wide device list decides the order: slot N (slots in natural id order, so old `phoneA`/`phoneB` become Gerät 1/2) shows exactly the phone at position N, nothing else, so frames never swap after replugging. The order belongs to the Mac's phones, so it lives in the user defaults, not in project.json. Sources with an explicit `deviceId` or `match` and window sources in older files still work; the UI for them and the AirPlay fallback is gone for now. |
 | 12-19 | Screen block background | Read "backing" as the color behind the live picture: new optional `background` (hex) on screen blocks, used for the "nicht verbunden" placeholder and around a "fit" picture; default black. |
+| 12-26 | App updates | Sparkle 2 with GitHub releases of the code repo `josiaschweizer/cuedeck`, which Josia made public so Sparkle can download without login (a separate releases repo was the alternative). First third-party dependency, accepted by Josia. Updates stay inactive until the package and the public key are in place, so nothing changes for the presentation on 01-07. Developer ID and notarization are used automatically once available. |
 
 ## Code structure
 
@@ -146,7 +148,7 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `BlockSnapping.swift`, `ResizeHandle.swift`, `BlockPreview.swift` – snapping to slide and block edges, the eight handles, the frame during a drag.
 - `BlockPalette.swift` – block types from the registry, click or drag.
 - `SlideEditing.swift`, `ProjectEditor.swift` – add, move, nudge, duplicate, delete, hide slide; every change through the document binding with an undo name.
-- `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `SourceSettingsView.swift` – the inspector and its three tabs.
+- `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `DeviceSlotsView.swift` – the inspector and its three tabs.
 - `CommitTextField.swift`, `DeferredColorPicker.swift` – inputs that write once instead of per keystroke or per color step.
 
 **Settings/**
@@ -175,7 +177,7 @@ Everything under `cuedeck/` is part of the app target automatically.
 
 **Sources/**
 - `VideoSource.swift`, `USBDeviceSource.swift`, `WindowCaptureSource.swift` – picture sources of the prototype lab (USB iPhone via CoreMediaIO and AVFoundation, window capture via ScreenCaptureKit).
-- `ConnectedIPhones.swift` – observable list of plugged-in iPhones for the assignment picker.
+- `DeviceOrderStore.swift`, `DeviceManagerView.swift` – app-wide order of known iPhones and the device manager window.
 - `SourceHub.swift` – source slots of the presentation: active source per slot, one feed per source, automatic connection, switching.
 - `LiveFeed.swift`, `USBFeed.swift`, `WindowFeed.swift` – live sources that deliver frames instead of a preview layer; `CaptureSink.swift` and `WindowFrameOutput.swift` receive the frames.
 - `FeedTargets.swift`, `FrameFanout.swift` – distribute each frame to all displays of a slot.
@@ -234,6 +236,55 @@ Outside `cuedeck/`: `CLAUDE.md`, `.swift-format`, `Cuedeck-Info.plist` (document
 12. The lower part of the settings shows the open project's keys (e.g. after **Bausteine aus JSON laden …** with `docs/blocks-example.json`: G, R, 1, 2, A, D). Add "pagedown" as a second stop key of FindMySpot; it also appears in the inspector's *Timer* tab.
 13. Results and undo: stop a timer while presenting, end the presentation, move a block, press ⌘Z several times. The block goes back, the result on the result slide stays. Only "Ergebnisse zurücksetzen …" clears it.
 14. Present (⌘↩): no outlines or handles on projector or presenter view; the editor layer is gone until the presentation ends. The new keys work (e.g. the recorded clicker key goes to the next slide).
+
+## Release and updates
+
+Cuedeck updates itself with [Sparkle 2](https://sparkle-project.org). Releases live as GitHub releases in the public repo
+`josiaschweizer/cuedeck` (public). The app reads
+`https://github.com/josiaschweizer/cuedeck/releases/latest/download/appcast.xml`, set once as `SUFeedURL` in
+`Cuedeck-Info.plist`. Until the Sparkle package is added and `SUPublicEDKey` holds a real key, updates stay off:
+no dialog, menu item disabled. Background checks fail silently while the feed does not exist yet.
+
+How it is wired:
+
+- `cuedeck/App/AppUpdater.swift` starts `SPUStandardUpdaterController` (only if configured) and adds
+  **Cuedeck › Nach Updates suchen …**. Automatic checks once a day (`SUEnableAutomaticChecks`,
+  `SUScheduledCheckInterval` 86400 in `Cuedeck-Info.plist`).
+- Sandbox, as in Sparkle's sandboxing guide: `SUEnableInstallerLauncherService` = YES in Info.plist and the mach-lookup
+  exceptions `$(PRODUCT_BUNDLE_IDENTIFIER)-spks` / `-spki` in `Cuedeck.entitlements` (set as `CODE_SIGN_ENTITLEMENTS`;
+  it also lists sandbox, camera, network client and user-selected files). No downloader service: the app already has
+  `network.client`.
+- `scripts/release.sh <version> [--dry-run]`: archives a Release build with `MARKETING_VERSION=<version>` and
+  `CURRENT_PROJECT_VERSION` = UTC timestamp (Sparkle compares that number), signs, zips, runs Sparkle's
+  `generate_appcast` (downloads the Sparkle tools into `build/sparkle-tools` on first use) and creates the GitHub release
+  `v<version>` with the zip and `appcast.xml` via `gh`. If a "Developer ID Application" certificate and the notary
+  profile `cuedeck-notary` exist, it exports with Developer ID, notarizes and staples automatically; otherwise the app
+  keeps its development signature.
+
+One-time setup (Josia):
+
+1. In Xcode: **File › Add Package Dependencies …**, URL `https://github.com/sparkle-project/Sparkle`, rule "Up to Next
+   Major" from 2.11.1, add the product **Sparkle** to target **cuedeck**.
+2. Create the signing keys once (downloads Sparkle's tools, nothing else):
+   ```sh
+   mkdir -p build/sparkle-tools/2.11.1 && cd build/sparkle-tools/2.11.1
+   curl -fsSLO https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-2.11.1.tar.xz
+   tar -xf Sparkle-2.11.1.tar.xz && ./bin/generate_keys
+   ```
+   The private key stays in the login keychain. Never put it into a repo. Copy the printed public key into
+   `SUPublicEDKey` in `Cuedeck-Info.plist`. Back up the private key: `generate_keys -x sparkle-private-key.txt`, store it
+   in a password manager, then delete the file. Without it no existing installation accepts updates any more.
+3. The repo `josiaschweizer/cuedeck` must stay public, and `gh` must be logged in (`gh auth login`).
+4. Optional, with the paid Apple Developer Program: create a "Developer ID Application" certificate in Xcode
+   (Settings › Accounts › Manage Certificates) and store notarization credentials once:
+   `xcrun notarytool store-credentials cuedeck-notary --apple-id <apple id> --team-id 839PD39AWY`.
+
+A release afterwards is one command: `scripts/release.sh 1.1` (test first with `--dry-run`). Installed apps find it within a day or
+via **Nach Updates suchen …**.
+
+Without Developer ID (first install on another Mac): macOS blocks the first launch. Open **System Settings › Privacy &
+Security** and click **Open Anyway** ("Dennoch öffnen"); since macOS 15, right-click › Open no longer bypasses this
+([Apple](https://developer.apple.com/news/?id=saqachfa)). Updates installed by Sparkle afterwards open normally.
 
 ## Project settings
 

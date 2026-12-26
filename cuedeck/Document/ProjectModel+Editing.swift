@@ -22,7 +22,7 @@ nonisolated extension ProjectModel {
     @discardableResult
     mutating func addSlot() -> String {
         let id = Self.uniqueID("slot", in: sources)
-        sources[id] = SourceSlot(label: "iPhone \(sources.count + 1)", sources: [SourceRef(type: "usb")])
+        sources[id] = SourceSlot(label: "", sources: [SourceRef(type: "usb")])
         return id
     }
 

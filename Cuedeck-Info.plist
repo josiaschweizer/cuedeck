@@ -42,5 +42,15 @@
 			</dict>
 		</dict>
 	</array>
+	<key>SUFeedURL</key>
+	<string>https://github.com/josiaschweizer/cuedeck/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>SEjitVJwSwpNM2vc2qcJtfpEGNoaD6x9v2Vek7Aqch4=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
 </dict>
 </plist>

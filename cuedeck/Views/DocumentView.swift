@@ -13,7 +13,6 @@ struct DocumentView: View {
     @State private var index = 0
     @State private var presentation: PresentationSession?
     @State private var windowID = UUID()
-    @State private var assigningIPhones = false
     @State private var importing = false
     @State private var importError = ""
     @State private var statusMessage = ""
@@ -158,8 +157,8 @@ struct DocumentView: View {
                     .help("Präsentation ab aktueller Folie starten (⌘↩)")
                     .disabled(slides.isEmpty || presentation != nil)
                 Button("Folien importieren", systemImage: "plus.rectangle.on.rectangle") { importing = true }
-                Button("iPhones zuordnen …", systemImage: "iphone.gen3") { assigningIPhones = true }
-                    .help("Festlegen, welches iPhone in welchem Quellenplatz erscheint")
+                Button("Geräte", systemImage: "iphone.gen3") { openWindow(id: "devices") }
+                    .help("Gerätemanager: Reihenfolge der iPhones festlegen (⇧⌘I)")
                 Button("Prototyp-Labor", systemImage: "flask") { openWindow(id: "lab") }
                 Button("Inspektor", systemImage: "sidebar.trailing") { showsInspector.toggle() }
                     .help("Inspektor ein- oder ausblenden")
@@ -209,18 +208,6 @@ struct DocumentView: View {
             Text(
                 "Die gestoppten Zeiten aller Timer werden gelöscht. Ergebnis-Bausteine zeigen danach wieder «?:??»."
             )
-        }
-        .sheet(isPresented: $assigningIPhones) {
-            VStack(spacing: 0) {
-                SourceSettingsView(project: document.project, editor: editor)
-                Divider()
-                HStack {
-                    Spacer()
-                    Button("Fertig") { assigningIPhones = false }.keyboardShortcut(.defaultAction)
-                }
-                .padding(12)
-            }
-            .frame(minWidth: 520, minHeight: 480)
         }
         .focusedSceneValue(
             \.startPresentation,

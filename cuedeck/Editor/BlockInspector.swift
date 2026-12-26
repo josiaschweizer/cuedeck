@@ -257,7 +257,7 @@ struct BlockInspector: View {
                         set: { source in update("Quelle ändern") { $0.source = source } })
                 ) {
                     Text("Keine Quelle").tag(String?.none)
-                    ForEach(project.sources.keys.sorted(), id: \.self) { id in
+                    ForEach(project.sortedSlotIDs, id: \.self) { id in
                         Text(project.slotTitle(id)).tag(Optional(id))
                     }
                     if let id = block.source, project.sources[id] == nil {
@@ -265,7 +265,7 @@ struct BlockInspector: View {
                     }
                 }
                 Button("Neu", systemImage: "plus") {
-                    editing.editor.apply("Quellenplatz hinzufügen") { project in
+                    editing.editor.apply("Gerät hinzufügen") { project in
                         let id = project.addSlot()
                         guard project.slides.indices.contains(editing.slideIndex),
                             let index = project.slides[editing.slideIndex].blocks.firstIndex(where: {
@@ -276,7 +276,7 @@ struct BlockInspector: View {
                     }
                 }
                 .labelStyle(.iconOnly)
-                .help("Neuen Quellenplatz anlegen und hier verwenden")
+                .help("Nächste Gerätenummer anlegen und hier verwenden")
             }
             Picker(
                 "Darstellung",
