@@ -4,10 +4,22 @@ import { download, errorMessage, isAbort } from "@/lib/browser";
 import { newID } from "@/lib/id";
 import { emptyProject, naturalCompare, type Project, type Results } from "@/lib/project";
 import type { Entries } from "@/lib/zip";
+import type { Role } from "@/online/online-decks";
+import type { DeckContent } from "@/online/deck-changes";
 import { deckRepository, type StoredDeck } from "@/storage/deck-repository";
 import { readJournal, removeJournal, writeJournal } from "@/storage/results-journal";
 
+export type SyncState = "saved" | "saving" | "failed";
+
+/** Set while an online presentation is open. */
+export interface OnlineState {
+    deckID: string;
+    role: Role;
+    state: SyncState;
+}
+
 interface UndoStep {
+    name: string;
     project: Project;
     assets: Entries;
     mergeKey?: string;
@@ -27,6 +39,8 @@ interface DeckState {
     /** Changes that are not in the .cuedeck file yet. */
     isDirty: boolean;
     status: { text: string; isError: boolean };
+    /** null for a deck that is only in this browser. */
+    online: OnlineState | null;
     undoStack: UndoStep[];
     redoStack: UndoStep[];
 }
@@ -40,12 +54,16 @@ const closed: DeckState = {
     resultsRevision: 0,
     isDirty: false,
     status: { text: "", isError: false },
+    online: null,
     undoStack: [],
     redoStack: [],
 };
 
 export const useDeck = create<DeckState>()(() => closed);
 const { getState: get, setState: set } = useDeck;
+
+/** Whether the open deck may be changed; a deck shared for viewing may not. */
+export const useCanEdit = () => useDeck((state) => state.online?.role !== "view");
 
 export const report = (text: string, isError = false) => set({ status: { text, isError } });
 
@@ -65,10 +83,15 @@ export async function attempt<T>(action: () => Promise<T>): Promise<T | undefine
  * notes) share a step.
  */
 export function edit<T>(change: (project: Project, assets: Entries) => T, mergeKey?: string): T {
-    const { project: before, assets: assetsBefore, undoStack } = get();
+    const { name, project: before, assets: assetsBefore, undoStack, online } = get();
     const project = structuredClone(before);
     const assets = { ...assetsBefore };
     const result = change(project, assets);
+    // The controls are hidden when viewing; this also covers shortcuts and dropped files.
+    if (online?.role === "view") {
+        report("Diese Präsentation ist nur zum Ansehen geteilt.", true);
+        return result;
+    }
     const isMerged = mergeKey !== undefined && undoStack.at(-1)?.mergeKey === mergeKey;
     set({
         project,
@@ -76,34 +99,34 @@ export function edit<T>(change: (project: Project, assets: Entries) => T, mergeK
         redoStack: [],
         undoStack: isMerged
             ? undoStack
-            : [...undoStack, { project: before, assets: assetsBefore, mergeKey }].slice(-200),
+            : [...undoStack, { name, project: before, assets: assetsBefore, mergeKey }].slice(-200),
     });
     changed();
     return result;
 }
 
 export function undo() {
-    const { project, assets, undoStack, redoStack } = get();
+    const { name, project, assets, undoStack, redoStack } = get();
     const step = undoStack.at(-1);
     if (!step) return;
     set({
         project: step.project,
         assets: step.assets,
         undoStack: undoStack.slice(0, -1),
-        redoStack: [...redoStack, { project, assets }],
+        redoStack: [...redoStack, { name, project, assets }],
     });
     changed();
 }
 
 export function redo() {
-    const { project, assets, undoStack, redoStack } = get();
+    const { name, project, assets, undoStack, redoStack } = get();
     const step = redoStack.at(-1);
     if (!step) return;
     set({
         project: step.project,
         assets: step.assets,
         redoStack: redoStack.slice(0, -1),
-        undoStack: [...undoStack, { project, assets }],
+        undoStack: [...undoStack, { name, project, assets }],
     });
     changed();
 }
@@ -112,14 +135,32 @@ export function setResults(results: Results) {
     const resultsRevision = get().resultsRevision + 1;
     writeJournal(get().project.projectId, { revision: resultsRevision, results });
     set({ results, resultsRevision });
-    changed();
+    // Results are not shared online; the journal keeps them on this device.
+    if (!get().online) changed();
 }
 
 export const clearResults = () =>
     setResults(Object.fromEntries(Object.keys(get().project.timers).map((id) => [id, null])));
 
+export function rename(name: string) {
+    if (!name.trim() || name === get().name) return;
+    set({ name: name.trim() });
+    changed();
+}
+
+/** Applies other people's changes to the open deck and to every undo step, so undo never takes them back. */
+export function rebaseDeck(merge: (content: DeckContent, isUndoStep: boolean) => DeckContent) {
+    const { name, project, assets, undoStack, redoStack } = get();
+    const mergeStep = (step: UndoStep): UndoStep => ({ ...merge(step, true), mergeKey: step.mergeKey });
+    set({
+        ...merge({ name, project, assets }, false),
+        undoStack: undoStack.map(mergeStep),
+        redoStack: redoStack.map(mergeStep),
+    });
+}
+
 function changed() {
-    set({ isDirty: true });
+    set({ isDirty: !get().online });
     scheduleStore();
     if (savesAutomatically) scheduleFileSave();
 }
@@ -136,6 +177,7 @@ function open({ info, project, assets }: StoredDeck, handle: FileSystemFileHandl
     fileHandle = handle;
     savesAutomatically = false;
     storedAssets = null;
+    saveOnline = null;
     hasPendingStore = true;
     set({
         ...closed,
@@ -147,6 +189,35 @@ function open({ info, project, assets }: StoredDeck, handle: FileSystemFileHandl
         resultsRevision: isJournalNewer ? journal.revision : project.resultsRevision,
         isDirty: info.isDirty || isJournalNewer,
     });
+}
+
+/** Opens an online deck; `save` is called instead of writing to the repository. */
+export function openShared(id: string, content: DeckContent, online: OnlineState, save: () => Promise<void>) {
+    const journal = readJournal(content.project.projectId);
+    clearTimeout(storeTimer);
+    clearTimeout(fileTimer);
+    fileHandle = null;
+    savesAutomatically = false;
+    hasPendingStore = false;
+    saveOnline = save;
+    set({
+        ...closed,
+        ...content,
+        id,
+        online,
+        results: journal?.results ?? {},
+        resultsRevision: journal?.revision ?? 0,
+    });
+}
+
+/** Closes the open deck without storing it again. */
+export function closeDeck() {
+    clearTimeout(storeTimer);
+    clearTimeout(fileTimer);
+    hasPendingStore = false;
+    fileHandle = null;
+    saveOnline = null;
+    set(closed);
 }
 
 /**
@@ -196,13 +267,7 @@ export async function openStored(id: string): Promise<boolean> {
 
 /** Removes a deck and its results from this browser. */
 export async function forgetDeck(id: string) {
-    if (get().id === id) {
-        clearTimeout(storeTimer);
-        clearTimeout(fileTimer);
-        hasPendingStore = false;
-        fileHandle = null;
-        set(closed);
-    }
+    if (get().id === id) closeDeck();
     removeJournal(id);
     await deckRepository.remove(id);
 }
@@ -212,6 +277,7 @@ export async function forgetDeck(id: string) {
 let storeTimer: ReturnType<typeof setTimeout> | undefined;
 let storedAssets: Entries | null = null;
 let hasPendingStore = false;
+let saveOnline: (() => Promise<void>) | null = null;
 
 const currentProject = (): Project => ({
     ...get().project,
@@ -222,14 +288,19 @@ const currentProject = (): Project => ({
 function scheduleStore() {
     hasPendingStore = true;
     clearTimeout(storeTimer);
-    storeTimer = setTimeout(storeNow, 400);
+    storeTimer = setTimeout(storeNow, saveOnline ? 1000 : 400);
 }
 
-/** Writes the open deck to the repository. Failures are shown, because the browser may block storage. */
+/** Writes the open deck to the repository or online. Failures are shown, because the browser may block storage. */
 export async function storeNow() {
     clearTimeout(storeTimer);
     const { id, name, project, results, assets, isDirty } = get();
     if (!id || !hasPendingStore) return;
+    if (saveOnline) {
+        hasPendingStore = false;
+        await saveOnline();
+        return;
+    }
     const info = { id, name, updatedAt: Date.now(), slideCount: project.slides.length, isDirty };
     try {
         await deckRepository.save(info, currentProject(), assets === storedAssets ? undefined : assets);
@@ -240,7 +311,10 @@ export async function storeNow() {
     }
 }
 
-export const hasUnstoredChanges = () => hasPendingStore && get().isDirty;
+export function hasUnstoredChanges(): boolean {
+    const { online, isDirty } = get();
+    return online ? hasPendingStore || online.state !== "saved" : hasPendingStore && isDirty;
+}
 
 // MARK: - .cuedeck file
 
@@ -268,8 +342,17 @@ function writeFile(handle: FileSystemFileHandle): Promise<void> {
     return fileWrites;
 }
 
+/** Writes a copy of the open deck to a file, without connecting the two. */
+export async function exportFile() {
+    const suggestedName = `${get().name}.cuedeck`;
+    const blob = await writeDeck(currentProject(), get().assets);
+    download(blob, suggestedName);
+    report(`«${suggestedName}» heruntergeladen.`);
+}
+
 /** Saves to the opened file, or asks for a place; browsers without file access get a download. */
 export async function saveFile() {
+    if (get().online) return storeNow();
     clearTimeout(fileTimer);
     if (!fileHandle && window.showSaveFilePicker) {
         try {

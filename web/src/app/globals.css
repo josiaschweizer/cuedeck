@@ -5,6 +5,7 @@
     --background: #f4f5f2;
     --panel: #ffffff;
     --control: #e6e9e3;
+    --control-hover: #d8ddd4;
     --line: #d5d9d2;
     --text: #14201d;
     --muted: #5d6965;
@@ -19,6 +20,7 @@
         --background: #101614;
         --panel: #18201d;
         --control: #29332f;
+    --control-hover: #38453f;
         --line: #303b37;
         --text: #eef2ea;
         --muted: #9ba8a2;
@@ -35,6 +37,7 @@
     --background: #101614;
     --panel: #18201d;
     --control: #29332f;
+    --control-hover: #38453f;
     --line: #303b37;
     --text: #eef2ea;
     --muted: #9ba8a2;
@@ -47,6 +50,7 @@
     --color-background: var(--background);
     --color-panel: var(--panel);
     --color-control: var(--control);
+    --color-control-hover: var(--control-hover);
     --color-line: var(--line);
     --color-text: var(--text);
     --color-muted: var(--muted);

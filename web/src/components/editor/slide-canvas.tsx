@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent, type RefObject } from
 import { SlideStage } from "@/components/stage/slide-stage";
 import type { Frame, Slide } from "@/lib/project";
 import type { Guide } from "@/lib/snapping";
-import { useDeck } from "@/state/deck-store";
+import { useCanEdit, useDeck } from "@/state/deck-store";
 import { deleteSelection, nudgeSelection, select, step, useEditor } from "@/state/editor-store";
 import { BlockLayer } from "./block-layer";
 
@@ -25,6 +25,7 @@ const moves: Record<string, [dx: number, dy: number]> = {
 /** The current slide with its blocks to edit. Takes the keyboard focus for arrow keys. */
 export function SlideCanvas({ slide, ref }: { slide: Slide; ref: RefObject<HTMLDivElement | null> }) {
     const bytes = useDeck((state) => state.assets[slide.file]);
+    const canEdit = useCanEdit();
     const selection = useEditor((state) => state.selection);
     const [preview, setPreview] = useState<DragPreview | null>(null);
     const blocks = useMemo(
@@ -61,7 +62,7 @@ export function SlideCanvas({ slide, ref }: { slide: Slide; ref: RefObject<HTMLD
             <div className="stage-fit flex size-full items-center justify-center">
                 <div className="relative">
                     <SlideStage slideID={slide.id} bytes={bytes} blocks={blocks} />
-                    <BlockLayer blocks={blocks} guides={preview?.guides ?? []} onPreview={setPreview} />
+                    {canEdit && <BlockLayer blocks={blocks} guides={preview?.guides ?? []} onPreview={setPreview} />}
                 </div>
             </div>
         </div>

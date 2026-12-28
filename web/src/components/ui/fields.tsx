@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-const inputStyle = "rounded-md border border-transparent bg-control px-2 py-1 hover:border-muted";
+export const inputStyle = "h-8 rounded-lg bg-control px-2.5 transition-colors hover:bg-control-hover";
 
 export function Field({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -116,7 +116,7 @@ export function ColorInput({ value, fallback, onCommit }: ColorInputProps) {
     return (
         <input
             type="color"
-            className="h-7 w-12 cursor-pointer rounded-md bg-control"
+            className="h-8 w-12 cursor-pointer rounded-lg bg-control"
             {...useDraft(hex, (text) => onCommit(text.toUpperCase()))}
         />
     );

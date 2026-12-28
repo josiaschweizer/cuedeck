@@ -1,14 +1,18 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
-import Link from "next/link";
+import { FolderOpen, Plus } from "lucide-react";
 import { useEffect, useState, type DragEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { confirm } from "@/components/ui/confirm-dialog";
 import { errorMessage } from "@/lib/browser";
 import { useDeckOpener } from "@/lib/use-deck-opener";
+import { useAccount } from "@/online/account-store";
+import { isOnlineConfigured } from "@/online/supabase";
 import { forgetDeck, storeNow } from "@/state/deck-store";
 import { deckRepository, type DeckInfo } from "@/storage/deck-repository";
+import { AccountMenu } from "./account-menu";
+import { DeckGrid, DeckTile } from "./deck-grid";
+import { OnlineDecksSection } from "./online-decks-section";
 
 async function storedDecks(): Promise<DeckInfo[]> {
     // Coming back from the editor, the last change may not be stored yet.
@@ -16,10 +20,18 @@ async function storedDecks(): Promise<DeckInfo[]> {
     return deckRepository.list();
 }
 
+async function storedCover(id: string) {
+    const deck = await deckRepository.load(id);
+    return deck?.assets[deck.project.slides[0]?.file];
+}
+
 export function Home() {
-    const { pickDeck, openDropped, newDeck } = useDeckOpener();
     const [decks, setDecks] = useState<DeckInfo[]>([]);
     const [error, setError] = useState("");
+    const [progress, setProgress] = useState("");
+    const isSignedIn = useAccount((state) => Boolean(state.email));
+    const { pickDeck, openDropped, newDeck } = useDeckOpener(setProgress);
+    const isBusy = progress !== "";
 
     async function attempt(action: () => Promise<unknown>) {
         setError("");
@@ -50,56 +62,78 @@ export function Home() {
     function drop(event: DragEvent) {
         event.preventDefault();
         const data = event.dataTransfer;
+        if (isBusy) return;
         attempt(async () => {
             if (!(await openDropped(data))) throw new Error("Das ist keine .cuedeck-Datei.");
         });
     }
 
     return (
-        <main
-            className="flex min-h-full flex-col items-center justify-center gap-5 p-6 text-center"
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={drop}
-        >
-            <h1 className="text-4xl font-semibold tracking-tight">Cuedeck</h1>
-            <p>Öffne eine Cuedeck-Datei, um die Präsentation zu üben, zu halten oder zu bearbeiten.</p>
-            <div className="flex gap-2">
-                <Button variant="primary" onClick={() => attempt(pickDeck)}>
-                    Datei öffnen …
-                </Button>
-                <Button onClick={() => attempt(newDeck)}>Neues Projekt</Button>
-            </div>
-            {decks.length > 0 && (
-                <ul className="w-full max-w-md divide-y divide-line rounded-lg border border-line bg-panel text-left">
-                    {decks.map((deck) => (
-                        <li key={deck.id} className="flex items-center gap-2 pr-2">
-                            <Link href={`/decks/${encodeURIComponent(deck.id)}`} className="flex-1 px-4 py-2.5">
-                                <span className="font-semibold">{deck.name}</span>
-                                <span className="block text-xs text-muted">
-                                    {deck.slideCount} Folien ·{" "}
-                                    {new Date(deck.updatedAt).toLocaleString("de-CH", {
-                                        dateStyle: "medium",
-                                        timeStyle: "short",
-                                    })}
-                                    {deck.isDirty && " · nicht in der Datei gesichert"}
-                                </span>
-                            </Link>
-                            <Button
-                                variant="plain"
-                                aria-label={`${deck.name} entfernen`}
-                                onClick={() => attempt(() => remove(deck))}
-                            >
-                                <Trash2 size={16} />
-                            </Button>
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {error && <p className="text-danger">{error}</p>}
-            <p className="text-muted">
-                Du kannst die Datei auch hierher ziehen. Projekte bleiben in diesem Browser und werden nicht
-                hochgeladen.
-            </p>
-        </main>
+        <div className="flex min-h-full flex-col" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
+            <header className="border-b border-line bg-panel">
+                <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-6">
+                    <span className="flex items-center gap-2.5 text-base font-semibold">
+                        <Logo />
+                        Cuedeck
+                    </span>
+                    {isOnlineConfigured && <AccountMenu attempt={attempt} />}
+                </div>
+            </header>
+            <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-6 py-10">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-2xl font-semibold tracking-tight">Präsentationen</h1>
+                    <div className="flex gap-2">
+                        <Button disabled={isBusy} onClick={() => attempt(pickDeck)}>
+                            <FolderOpen size={16} />
+                            Datei öffnen …
+                        </Button>
+                        <Button variant="primary" disabled={isBusy} onClick={() => attempt(newDeck)}>
+                            <Plus size={16} />
+                            Neu
+                        </Button>
+                    </div>
+                </div>
+                {progress && <p role="status">{progress}</p>}
+                {error && (
+                    <p role="alert" className="text-danger">
+                        {error}
+                    </p>
+                )}
+                {isSignedIn && <OnlineDecksSection title={decks.length > 0 ? "Online" : undefined} attempt={attempt} />}
+                {decks.length > 0 && (
+                    <DeckGrid title={isSignedIn ? "Nur in diesem Browser" : undefined}>
+                        {decks.map((deck) => (
+                            <DeckTile
+                                key={deck.id}
+                                href={`/decks/${encodeURIComponent(deck.id)}`}
+                                name={deck.name}
+                                slideCount={deck.slideCount}
+                                updatedAt={deck.updatedAt}
+                                notes={[deck.isDirty && "nicht in der Datei gesichert"]}
+                                coverKey={String(deck.updatedAt)}
+                                loadCover={() => storedCover(deck.id)}
+                                onRemove={() => attempt(() => remove(deck))}
+                            />
+                        ))}
+                    </DeckGrid>
+                )}
+                <p
+                    className="mt-auto rounded-xl border border-dashed border-line px-6 py-8 text-center text-balance
+                        text-muted"
+                >
+                    Zieh eine .cuedeck-Datei hierher, um sie zu öffnen.{" "}
+                    {isSignedIn
+                        ? "Sie wird als Kopie in dein Konto hochgeladen."
+                        : `Sie bleibt in diesem Browser${isOnlineConfigured ? ". Mit einem Konto kannst du sie online speichern und teilen" : ""}.`}
+                </p>
+            </main>
+        </div>
     );
 }
+
+const Logo = () => (
+    <svg viewBox="0 0 32 32" className="size-7" aria-hidden>
+        <rect width="32" height="32" rx="7" fill="#03201C" />
+        <rect x="6" y="9" width="20" height="13" rx="2" fill="#C7ED16" />
+    </svg>
+);

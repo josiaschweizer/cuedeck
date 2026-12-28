@@ -20,6 +20,9 @@ struct DocumentView: View {
     @State private var replacingSlide: Int?
     @State private var confirmingResultsReset = false
     @State private var resultsStore = ResultsStore()
+    @State private var online = OnlineSync()
+    @State private var isSharing = false
+    @State private var isUploading = false
     @State private var selectedBlockID: String?
     @State private var showsInspector = true
     @State private var inspectorTab = InspectorView.Tab.block
@@ -27,10 +30,14 @@ struct DocumentView: View {
 
     private var slides: [Slide] { document.project.slides }
     private var currentSlide: Slide? { slides.indices.contains(index) ? slides[index] : nil }
-    private var editor: ProjectEditor { ProjectEditor(document: $document, undoManager: undoManager) }
+    private var editor: ProjectEditor {
+        ProjectEditor(document: $document, undoManager: undoManager, isEditable: canEdit)
+    }
     private var editing: SlideEditing { SlideEditing(editor: editor, slideIndex: index) }
+    /// False for a presentation that was shared for viewing only.
+    private var canEdit: Bool { online.canEdit }
     /// Blocks are locked while presenting.
-    private var isEditable: Bool { presentation == nil }
+    private var isEditable: Bool { presentation == nil && canEdit }
     private var documentTitle: String { fileURL?.deletingPathExtension().lastPathComponent ?? "Unbenannt" }
 
     var body: some View {
@@ -72,7 +79,9 @@ struct DocumentView: View {
                         Button(slide.hidden ? "Folie einblenden" : "Folie ausblenden") {
                             editing.setHidden(!slide.hidden, slide: i)
                         }
+                        .disabled(!canEdit)
                         Button("Folie ersetzen …") { replacingSlide = i }
+                            .disabled(!canEdit)
                     }
                 }
             }
@@ -119,6 +128,7 @@ struct DocumentView: View {
                         Text(statusMessage).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    onlineStatus
                     Text(selectedBlockID == nil ? "← → blättern" : "Pfeiltasten verschieben · Esc hebt Auswahl auf")
                         .foregroundStyle(.secondary)
                 }
@@ -130,7 +140,9 @@ struct DocumentView: View {
             .fileImporter(isPresented: $importingBlocks, allowedContentTypes: [.json]) { result in
                 importBlocks(result)
             }
-            .inspector(isPresented: $showsInspector) {
+            .inspector(
+                isPresented: Binding(get: { showsInspector && canEdit }, set: { if canEdit { showsInspector = $0 } })
+            ) {
                 InspectorView(
                     project: document.project, results: resultsStore.results, editing: editing,
                     isEditable: isEditable,
@@ -152,11 +164,13 @@ struct DocumentView: View {
                     toggleCurrentSlideHidden()
                 }
                 .help("Ausgeblendete Folien werden beim Präsentieren übersprungen")
-                .disabled(currentSlide == nil)
+                .disabled(currentSlide == nil || !canEdit)
                 Button("Präsentieren", systemImage: "play.rectangle.fill") { startPresentation() }
                     .help("Präsentation ab aktueller Folie starten (⌘↩)")
                     .disabled(slides.isEmpty || presentation != nil)
                 Button("Folien importieren", systemImage: "plus.rectangle.on.rectangle") { importing = true }
+                    .disabled(!canEdit)
+                onlineButton
                 Button("Geräte", systemImage: "iphone.gen3") { openWindow(id: "devices") }
                     .help("Gerätemanager: Reihenfolge der iPhones festlegen (⇧⌘I)")
                 Button("Prototyp-Labor", systemImage: "flask") { openWindow(id: "lab") }
@@ -173,9 +187,11 @@ struct DocumentView: View {
         .onAppear {
             canvasFocused = true
             recoverResults()
+            online.start(document: $document, fileURL: fileURL, undoManager: undoManager)
             ActiveDocument.shared.activate(id: windowID, title: documentTitle, editor: editor)
         }
         .onDisappear {
+            online.stop()
             ActiveDocument.shared.deactivate(id: windowID)
         }
         .onChange(of: controlActiveState) { _, state in
@@ -183,6 +199,12 @@ struct DocumentView: View {
         }
         .onChange(of: index) {
             selectedBlockID = nil
+        }
+        .onChange(of: document.assets) { syncOnline() }
+        .onChange(of: fileURL) { syncOnline() }
+        .onChange(of: presentation == nil) { _, isIdle in online.isPaused = !isIdle }
+        .sheet(isPresented: $isSharing) {
+            if let deckID = online.deckID { ShareView(deckID: deckID) }
         }
         .onChange(of: document.project.slides) { _, newSlides in
             presentation?.controller.replaceSlides(newSlides, assets: document.assets)
@@ -193,6 +215,7 @@ struct DocumentView: View {
         .onChange(of: document.project) { _, project in
             presentation?.controller.replaceProject(project)
             ActiveDocument.shared.update(id: windowID, project: project)
+            syncOnline()
         }
         .onChange(of: resultsStore.results) { _, results in
             presentation?.controller.timers.replaceResults(results)
@@ -218,12 +241,61 @@ struct DocumentView: View {
             DocumentActions(
                 id: windowID,
                 resetResults: { confirmingResultsReset = true },
-                importBlocks: { importingBlocks = true },
-                replaceSlide: slides.indices.contains(index) ? { replacingSlide = index } : nil,
-                toggleSlideHidden: currentSlide == nil ? nil : { toggleCurrentSlideHidden() },
+                importBlocks: canEdit ? { importingBlocks = true } : nil,
+                replaceSlide: canEdit && slides.indices.contains(index) ? { replacingSlide = index } : nil,
+                toggleSlideHidden: currentSlide == nil || !canEdit ? nil : { toggleCurrentSlideHidden() },
                 currentSlideHidden: currentSlide?.hidden ?? false,
                 duplicateBlock: selectedBlockID == nil || !isEditable ? nil : { duplicateSelectedBlock() },
                 deleteBlock: selectedBlockID == nil || !isEditable ? nil : { deleteSelectedBlock() }))
+    }
+
+    // MARK: - Online
+
+    private func syncOnline() {
+        online.documentChanged($document, fileURL: fileURL, undoManager: undoManager)
+    }
+
+    /// Shares an online presentation, or puts a copy of a normal file into the account.
+    @ViewBuilder
+    private var onlineButton: some View {
+        if online.deckID != nil {
+            if online.role == .owner {
+                Button("Teilen", systemImage: "person.crop.circle.badge.plus") { isSharing = true }
+                    .help("Links zum Ansehen und Bearbeiten")
+            }
+        } else if AccountStore.shared.email != nil {
+            Button("Online stellen", systemImage: "icloud.and.arrow.up") { Task { await uploadCopy() } }
+                .help("Eine Kopie im Konto speichern, zum Teilen")
+                .disabled(isUploading)
+        }
+        Button("Online-Präsentationen", systemImage: "icloud") { openWindow(id: "online") }
+            .help("Konto und Online-Präsentationen (⇧⌘O)")
+    }
+
+    @ViewBuilder
+    private var onlineStatus: some View {
+        if online.deckID != nil {
+            switch online.state {
+            case .saved: Text(canEdit ? "Online gesichert" : "Nur ansehen").foregroundStyle(.secondary)
+            case .saving: Text("Wird online gesichert …").foregroundStyle(.secondary)
+            case .failed(let reason): Text("Nicht online gesichert").foregroundStyle(.orange).help(reason)
+            }
+        }
+    }
+
+    private func uploadCopy() async {
+        isUploading = true
+        defer { isUploading = false }
+        importError = ""
+        statusMessage = "Wird hochgeladen …"
+        do {
+            _ = try await OnlineDecks().create(name: documentTitle, document: document)
+            statusMessage = "Hochgeladen. Öffne die Kopie unter «Online-Präsentationen»."
+            openWindow(id: "online")
+        } catch {
+            statusMessage = ""
+            importError = OnlineError.text(for: error)
+        }
     }
 
     /// Arrow keys move the selected block (⇧ in larger steps), otherwise they change slides.
@@ -318,7 +390,7 @@ struct DocumentView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .disabled(currentSlide == nil)
+            .disabled(currentSlide == nil || !canEdit)
         }
         .frame(height: 110)
         .padding(.horizontal, 12)
@@ -426,7 +498,8 @@ extension FocusedValues {
 struct DocumentActions: Equatable {
     let id: UUID
     let resetResults: () -> Void
-    let importBlocks: () -> Void
+    /// nil when the presentation is shared for viewing only.
+    let importBlocks: (() -> Void)?
     /// nil when there is no slide to replace.
     let replaceSlide: (() -> Void)?
     let toggleSlideHidden: (() -> Void)?
@@ -437,6 +510,7 @@ struct DocumentActions: Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.id == b.id && (a.replaceSlide == nil) == (b.replaceSlide == nil)
+            && (a.importBlocks == nil) == (b.importBlocks == nil)
             && (a.toggleSlideHidden == nil) == (b.toggleSlideHidden == nil)
             && a.currentSlideHidden == b.currentSlideHidden
             && (a.duplicateBlock == nil) == (b.duplicateBlock == nil)

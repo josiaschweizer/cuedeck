@@ -6,7 +6,8 @@ type SVGBytes = Uint8Array<ArrayBuffer>;
 
 const maxCached = 8;
 const images = new WeakMap<SVGBytes, Promise<HTMLImageElement>>();
-const thumbnails = new WeakMap<SVGBytes, Promise<HTMLCanvasElement>>();
+/** By width. */
+const thumbnails = new WeakMap<SVGBytes, Map<number, Promise<HTMLCanvasElement>>>();
 /** Least recently used first. */
 const cache = new Map<SVGBytes, HTMLCanvasElement | Promise<HTMLCanvasElement>>();
 
@@ -79,13 +80,15 @@ export async function prefetchBitmaps(slides: (SVGBytes | undefined)[]) {
 
 let thumbnailQueue: Promise<unknown> = Promise.resolve();
 
-/** 320 px wide picture; drawn one after the other to keep the page responsive. */
-export function slideThumbnail(bytes: SVGBytes): Promise<HTMLCanvasElement> {
-    let drawing = thumbnails.get(bytes);
+/** Small picture; drawn one after the other to keep the page responsive. */
+export function slideThumbnail(bytes: SVGBytes, width: number): Promise<HTMLCanvasElement> {
+    const sizes = thumbnails.get(bytes) ?? new Map<number, Promise<HTMLCanvasElement>>();
+    thumbnails.set(bytes, sizes);
+    let drawing = sizes.get(width);
     if (!drawing) {
-        drawing = thumbnailQueue.then(() => draw(bytes, 320));
+        drawing = thumbnailQueue.then(() => draw(bytes, width));
         thumbnailQueue = drawing;
-        thumbnails.set(bytes, drawing);
+        sizes.set(width, drawing);
     }
     return drawing;
 }

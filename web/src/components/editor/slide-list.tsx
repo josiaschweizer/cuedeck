@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SlideThumbnail } from "@/components/stage/slide-thumbnail";
 import { Menu, type MenuRequest } from "@/components/ui/menu";
-import { useDeck } from "@/state/deck-store";
+import { useCanEdit, useDeck } from "@/state/deck-store";
 import { goTo, toggleHidden, useSlideIndex } from "@/state/editor-store";
 import { pickReplacement } from "./slide-actions";
 
@@ -12,6 +12,7 @@ export function SlideList({ onPick }: { onPick: () => void }) {
     const slides = useDeck((state) => state.project.slides);
     const assets = useDeck((state) => state.assets);
     const index = useSlideIndex();
+    const canEdit = useCanEdit();
     const list = useRef<HTMLElement>(null);
     const [menu, setMenu] = useState<MenuRequest | null>(null);
 
@@ -24,7 +25,7 @@ export function SlideList({ onPick }: { onPick: () => void }) {
             <nav
                 ref={list}
                 aria-label="Folien"
-                className="w-46 flex-none overflow-y-auto border-r border-line bg-panel p-1.5"
+                className="w-52 flex-none overflow-y-auto border-r border-line bg-panel p-2"
             >
                 {slides.map((slide, i) => (
                     <button
@@ -32,13 +33,15 @@ export function SlideList({ onPick }: { onPick: () => void }) {
                         type="button"
                         aria-current={i === index}
                         title={slide.hidden ? "Ausgeblendet: wird beim Präsentieren übersprungen" : undefined}
-                        className="flex w-full items-center gap-2 rounded-md border border-transparent p-1.5
+                        className="flex w-full items-center gap-2 rounded-lg border border-transparent p-1.5
+                            transition-colors hover:bg-control
                             aria-[current=true]:border-accent aria-[current=true]:bg-control"
                         onClick={() => {
                             goTo(i);
                             onPick();
                         }}
                         onContextMenu={(event) => {
+                            if (!canEdit) return;
                             event.preventDefault();
                             setMenu({
                                 x: event.clientX,

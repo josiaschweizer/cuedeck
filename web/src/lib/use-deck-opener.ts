@@ -2,9 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { confirm } from "@/components/ui/confirm-dialog";
-import { createDeck, fileTypes, openFile } from "@/state/deck-store";
+import { useAccount } from "@/online/account-store";
+import { createDeck as createOnlineDeck } from "@/online/online-decks";
+import { createDeck, fileTypes, openFile, report } from "@/state/deck-store";
 import { goTo } from "@/state/editor-store";
-import { isAbort, pickFiles } from "./browser";
+import { errorMessage, isAbort, pickFiles } from "./browser";
+import { readDeck } from "./deck-file";
+import { emptyProject, type Project } from "./project";
+import type { Entries } from "./zip";
 
 const mayReplace = (name: string) =>
     confirm({
@@ -13,16 +18,49 @@ const mayReplace = (name: string) =>
         action: "Ersetzen",
     });
 
-/** Opening decks from files, followed by the switch to the editor. */
-export function useDeckOpener() {
+/**
+ * Opening and creating decks, followed by the switch to the editor. With an account they go online, otherwise they stay
+ * in this browser. `onProgress` gets a text while a deck is uploaded, and an empty one afterwards.
+ */
+export function useDeckOpener(onProgress: (text: string) => void) {
     const router = useRouter();
 
-    async function openDeckFile(file: File, handle: FileSystemFileHandle | null) {
-        const id = await openFile(file, handle, mayReplace);
-        if (!id) return;
+    function show(address: string) {
         goTo(0);
-        router.push(`/decks/${encodeURIComponent(id)}`);
+        router.push(address);
     }
+
+    /** Opens `openLocally`'s deck instead when the upload fails, so presenting never depends on the internet. */
+    async function openPreferablyOnline(
+        name: string,
+        read: () => Promise<{ project: Project; assets: Entries }>,
+        openLocally: () => Promise<string | null>,
+    ) {
+        let problem = "";
+        if (useAccount.getState().email) {
+            const { project, assets } = await read();
+            onProgress(`«${name}» wird hochgeladen …`);
+            try {
+                show(`/online/${await createOnlineDeck(name, project, assets)}`);
+                return;
+            } catch (error) {
+                problem = errorMessage(error);
+            } finally {
+                onProgress("");
+            }
+        }
+        const id = await openLocally();
+        if (!id) return;
+        if (problem) report(`Hochladen fehlgeschlagen: ${problem} Das Projekt ist nur in diesem Browser.`, true);
+        show(`/decks/${encodeURIComponent(id)}`);
+    }
+
+    const openDeckFile = (file: File, handle: FileSystemFileHandle | null) =>
+        openPreferablyOnline(
+            file.name.replace(/\.(cuedeck|zip)$/i, ""),
+            () => readDeck(file),
+            () => openFile(file, handle, mayReplace),
+        );
 
     async function pickDeck() {
         if (!window.showOpenFilePicker) {
@@ -50,11 +88,8 @@ export function useDeckOpener() {
         return true;
     }
 
-    async function newDeck() {
-        const id = await createDeck();
-        goTo(0);
-        router.push(`/decks/${encodeURIComponent(id)}`);
-    }
+    const newDeck = () =>
+        openPreferablyOnline("Unbenannt", async () => ({ project: emptyProject(), assets: {} }), createDeck);
 
     return { pickDeck, openDropped, newDeck };
 }

@@ -5,10 +5,13 @@ import SwiftUI
 struct ProjectEditor {
     let document: Binding<CuedeckDocument>
     let undoManager: UndoManager?
+    /// False for a presentation that was shared for viewing only.
+    var isEditable = true
 
     var project: ProjectModel { document.wrappedValue.project }
 
     func apply(_ actionName: String, _ change: (inout ProjectModel) -> Void) {
+        guard isEditable else { return }
         var updated = document.wrappedValue.project
         change(&updated)
         guard updated != document.wrappedValue.project else { return }

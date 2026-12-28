@@ -16,7 +16,7 @@ export function droppedBlockType(data: DataTransfer): string | null {
 
 export function BlockPalette({ isDisabled }: { isDisabled: boolean }) {
     return (
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 px-6 pt-4 pb-1">
             {Object.entries(blockTypes).map(([type, { title }]) => (
                 <Button
                     key={type}
@@ -30,7 +30,7 @@ export function BlockPalette({ isDisabled }: { isDisabled: boolean }) {
                     {title}
                 </Button>
             ))}
-            <span className="text-muted">Klicken oder auf die Folie ziehen</span>
+            <span className="ml-1 text-xs text-muted">Klicken oder auf die Folie ziehen</span>
         </div>
     );
 }

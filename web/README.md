@@ -1,8 +1,8 @@
 # Cuedeck for the browser
 
 Browser version of the Mac app, for rehearsing and presenting on computers without macOS. It opens and saves the same
-`.cuedeck` files. Built with Next.js, React, TypeScript and Tailwind. There is no database yet: projects stay in the
-browser and are never uploaded.
+`.cuedeck` files. Built with Next.js, React, TypeScript and Tailwind. Without an account,
+files stay in the browser; with one, they are stored online and can be shared (see [docs/ONLINE.md](../docs/ONLINE.md)).
 
 ## Run
 
@@ -12,6 +12,8 @@ pnpm install
 pnpm dev          # http://localhost:3000
 pnpm build        # production build, then pnpm start
 ```
+
+For accounts and sharing, copy `.env.example` to `.env.local` and fill in the two values.
 
 Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`.
 
@@ -33,10 +35,10 @@ Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`.
 | `app/` | Routes: `/` (projects) and `/decks/[id]` (editor), theme colors | `App/` |
 | `lib/` | File format, ZIP, timers, keys, snapping, slide bitmaps; no React state | `Document/`, `KeyRouter`, `SlideImageCache` |
 | `state/` | Stores: open deck with undo and saving, editor selection, key bindings | `CuedeckDocument`, `ResultsStore` |
+| `online/` | Account, online decks, merging and live changes (Supabase) | `Online/` |
 | `storage/` | `DeckRepository` and its IndexedDB implementation | – |
 | `components/stage/` | Slide with live blocks, used by editor and presentation | `Slides/`, `Blocks/` |
 | `components/editor/`, `presentation/`, `home/`, `ui/` | Screens and shared controls | `Views/`, `Presentation/`, `Settings/` |
 
 - A change to `project.json` in the Mac app has to be repeated in `lib/project.ts`. Unknown fields are kept.
-- A database is added by implementing `DeckRepository` and exporting it from `storage/deck-repository.ts`.
 - With Cache Components, Next.js keeps the previous page mounted but hidden, so effects must clean up after themselves.

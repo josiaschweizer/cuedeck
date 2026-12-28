@@ -23,6 +23,10 @@ nonisolated struct CuedeckDocument: FileDocument {
         guard let data = configuration.file.regularFileContents else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        try self.init(archive: data)
+    }
+
+    init(archive data: Data) throws {
         var entries = try ZipArchive.read(data)
         guard let json = entries.removeValue(forKey: "project.json") else {
             throw CocoaError(.fileReadCorruptFile)
@@ -32,6 +36,10 @@ nonisolated struct CuedeckDocument: FileDocument {
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: try archive())
+    }
+
+    func archive() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         // Results live outside the document value (see `ResultsStore`); the journal has the current ones.
@@ -39,6 +47,6 @@ nonisolated struct CuedeckDocument: FileDocument {
         saved.adoptResults(from: ResultsJournal.load(projectId: project.projectId, fileURL: nil))
         var entries = assets
         entries["project.json"] = try encoder.encode(saved)
-        return FileWrapper(regularFileWithContents: try ZipArchive.write(entries))
+        return try ZipArchive.write(entries)
     }
 }

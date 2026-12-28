@@ -42,6 +42,12 @@
 			</dict>
 		</dict>
 	</array>
+	<key>SupabaseURL</key>
+	<string>https://qyzkpnjialevoqnaimpd.supabase.co</string>
+	<key>SupabasePublishableKey</key>
+	<string>sb_publishable_lPhpLDi5RRfX_ISZR-AY9w_UwMbA_ZF</string>
+	<key>CuedeckWebURL</key>
+	<string></string>
 	<key>SUFeedURL</key>
 	<string>https://github.com/josiaschweizer/cuedeck/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>

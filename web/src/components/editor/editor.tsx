@@ -7,7 +7,18 @@ import { SettingsDialog } from "@/components/ui/settings-dialog";
 import { slotTitle } from "@/lib/project";
 import { enterFullscreen, openProjectorWindow } from "@/lib/projector-window";
 import { useDeckOpener } from "@/lib/use-deck-opener";
-import { attempt, hasUnstoredChanges, redo, report, saveFile, storeNow, undo, useDeck } from "@/state/deck-store";
+import { pauseRefresh } from "@/online/online-sync";
+import {
+    attempt,
+    hasUnstoredChanges,
+    redo,
+    report,
+    saveFile,
+    storeNow,
+    undo,
+    useCanEdit,
+    useDeck,
+} from "@/state/deck-store";
 import { duplicateSelection, goTo, select, useCurrentSlide, useEditor, useSlideIndex } from "@/state/editor-store";
 import { BlockPalette } from "./block-palette";
 import { Inspector } from "./inspector";
@@ -25,13 +36,14 @@ export function Editor() {
     const status = useDeck((state) => state.status);
     const project = useDeck((state) => state.project);
     const results = useDeck((state) => state.results);
+    const canEdit = useCanEdit();
     const showsInspector = useEditor((state) => state.showsInspector);
     const index = useSlideIndex();
     const slide = useCurrentSlide();
     const canvas = useRef<HTMLDivElement>(null);
     const [presentation, setPresentation] = useState<PresentationStart | null>(null);
     const [showsSettings, setShowsSettings] = useState(false);
-    const { openDropped } = useDeckOpener();
+    const { openDropped } = useDeckOpener(report);
 
     const blockContext = useMemo<BlockContextValue>(
         () => ({
@@ -92,6 +104,12 @@ export function Editor() {
         };
     }, []);
 
+    const isPresenting = presentation !== null;
+    useEffect(() => {
+        pauseRefresh(isPresenting);
+        return () => pauseRefresh(false);
+    }, [isPresenting]);
+
     function drop(event: DragEvent) {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
@@ -116,17 +134,17 @@ export function Editor() {
                 <main className="flex min-h-0 flex-1">
                     <SlideList onPick={() => canvas.current?.focus()} />
                     <div className="flex min-w-0 flex-1 flex-col">
-                        <BlockPalette isDisabled={!slide} />
-                        {slide ? <SlideCanvas ref={canvas} slide={slide} /> : <EmptyDeck />}
+                        {canEdit && <BlockPalette isDisabled={!slide} />}
+                        {slide ? <SlideCanvas ref={canvas} slide={slide} /> : <EmptyDeck canEdit={canEdit} />}
                         <SlideNotes />
-                        <footer className="flex justify-between gap-4 border-t border-line px-3 py-1.5 text-[13px]">
+                        <footer className="flex justify-between gap-4 border-t border-line px-4 py-2 text-xs">
                             <span>{slide ? `Folie ${index + 1} von ${project.slides.length}` : "Keine Folien"}</span>
                             <span role="status" className={status.isError ? "text-danger" : "text-muted"}>
                                 {status.text}
                             </span>
                         </footer>
                     </div>
-                    {showsInspector && <Inspector />}
+                    {canEdit && showsInspector && <Inspector />}
                 </main>
             </div>
             {showsSettings && <SettingsDialog onClose={() => setShowsSettings(false)} />}
@@ -145,7 +163,8 @@ export function Editor() {
     );
 }
 
-function EmptyDeck() {
+function EmptyDeck({ canEdit }: { canEdit: boolean }) {
+    if (!canEdit) return <p className="m-auto text-muted">Noch keine Folien</p>;
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
             <h2 className="text-base font-semibold">Noch keine Folien</h2>

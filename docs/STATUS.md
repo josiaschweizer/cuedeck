@@ -51,6 +51,8 @@ The README's decisions table has the full technical history (performance, ZIP, r
 
 ## Open items
 
+- Online presentations (`docs/ONLINE.md`): built in both apps, not yet tested against the real Supabase project.
+  `CuedeckWebURL` in `Cuedeck-Info.plist` is still empty.
 - Test with two iPhones over USB at once (directly on the Mac, no hub). If stable, AirPlay can be dropped.
 - Which keys the clicker sends (then record them in the settings, ⌘,).
 - Reordering and deleting slides in the editor (rest of F3, Could).

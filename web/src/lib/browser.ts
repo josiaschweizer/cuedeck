@@ -35,7 +35,12 @@ export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 /** "⌘S" on a Mac, "Ctrl+S" elsewhere. */
 export const shortcut = (key: string) => (isMac() ? `⌘${key}` : `Ctrl+${key === "↩" ? "Enter" : key}`);
 
-export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** Database errors are plain objects with a message; a lost connection has a different text in every browser. */
+export function errorMessage(error: unknown): string {
+    const message = (error as { message?: unknown } | null)?.message;
+    const text = typeof message === "string" ? message : String(error);
+    return /failed to fetch|load failed|networkerror/i.test(text) ? "Keine Verbindung zum Server." : text;
+}
 export const isAbort = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
 /** File picker; resolves to the chosen files, empty when cancelled. */

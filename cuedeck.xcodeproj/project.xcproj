@@ -17,6 +17,12 @@
       "version": {
         "up-to-next-major-version": "2.11.1",
       },
+    }, {
+      "kind": "remote",
+      "repository": "https://github.com/supabase-community/supabase-swift.git",
+      "version": {
+        "up-to-next-major-version": "2.5.1",
+      },
     },
   ],
   "files": [
@@ -45,6 +51,11 @@
         {
           "package": "Sparkle",
           "product-name": "Sparkle",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+        {
+          "package": "supabase-swift",
+          "product-name": "Supabase",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

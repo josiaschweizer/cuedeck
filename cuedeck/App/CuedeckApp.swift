@@ -22,6 +22,11 @@ struct CuedeckApp: App {
             SettingsView()
         }
 
+        Window("Online-Präsentationen", id: "online") {
+            OnlineDecksView()
+        }
+        .defaultSize(width: 520, height: 460)
+
         Window("Geräte", id: "devices") {
             DeviceManagerView()
         }
@@ -39,6 +44,8 @@ struct LabCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .windowArrangement) {
+            Button("Online-Präsentationen …") { openWindow(id: "online") }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("Gerätemanager …") { openWindow(id: "devices") }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
             Button("Prototyp-Labor") { openWindow(id: "lab") }
@@ -63,8 +70,8 @@ struct PresentationCommands: Commands {
             .disabled(documentActions?.toggleSlideHidden == nil)
             Button("Folie ersetzen …") { documentActions?.replaceSlide?() }
                 .disabled(documentActions?.replaceSlide == nil)
-            Button("Bausteine aus JSON laden …") { documentActions?.importBlocks() }
-                .disabled(documentActions == nil)
+            Button("Bausteine aus JSON laden …") { documentActions?.importBlocks?() }
+                .disabled(documentActions?.importBlocks == nil)
             Button("Ergebnisse zurücksetzen …") { documentActions?.resetResults() }
                 .disabled(documentActions == nil)
         }

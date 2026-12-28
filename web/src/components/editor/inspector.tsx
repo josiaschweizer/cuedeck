@@ -28,7 +28,7 @@ export function Inspector() {
                         type="button"
                         aria-pressed={id === tab}
                         onClick={() => showTab(id)}
-                        className="flex-1 rounded-md py-1 aria-pressed:bg-control aria-pressed:font-semibold"
+                        className="h-8 flex-1 rounded-lg transition-colors hover:bg-control aria-pressed:bg-control aria-pressed:font-semibold"
                     >
                         {title}
                     </button>
@@ -68,6 +68,7 @@ function NamedCard({
                 <TextInput label="Name" value={name} placeholder={placeholder} onCommit={onRename} />
                 <Button
                     variant="danger"
+                    isIcon
                     title={removeTitle}
                     aria-label={removeTitle}
                     disabled={!isRemovable}
