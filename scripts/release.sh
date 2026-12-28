@@ -1,15 +1,35 @@
 #!/bin/zsh
 # Builds Cuedeck, signs it, writes a Sparkle appcast and publishes both as a GitHub release.
-# Usage: scripts/release.sh 1.1 [--dry-run]
+# Usage: scripts/release.sh <version> [--dry-run] [--notes "text" | --notes-file path]
 set -euo pipefail
 
-VERSION="${1:-}"
-DRY_RUN=false
-[[ "${2:-}" == "--dry-run" || "${1:-}" == "--dry-run" ]] && DRY_RUN=true
-[[ "$VERSION" == "--dry-run" ]] && VERSION="0.0.0-dry"
-if [[ -z "$VERSION" ]]; then
-  echo "Usage: scripts/release.sh <version> [--dry-run]" >&2
+usage() {
+  echo 'Usage: scripts/release.sh <version> [--dry-run] [--notes "text" | --notes-file path]' >&2
   exit 1
+}
+
+VERSION=""
+DRY_RUN=false
+NOTES=""
+NOTES_FILE=""
+while (( $# )); do
+  case "$1" in
+    --dry-run) DRY_RUN=true ;;
+    --notes) (( $# >= 2 )) || usage; NOTES="$2"; shift ;;
+    --notes-file) (( $# >= 2 )) || usage; NOTES_FILE="$2"; shift ;;
+    -*) usage ;;
+    *) [[ -z "$VERSION" ]] || usage; VERSION="$1" ;;
+  esac
+  shift
+done
+[[ -n "$NOTES" && -n "$NOTES_FILE" ]] && usage
+if [[ -n "$NOTES_FILE" ]]; then
+  [[ -r "$NOTES_FILE" ]] || { echo "Cannot read notes file: $NOTES_FILE" >&2; exit 1; }
+  NOTES="$(<"$NOTES_FILE")"
+fi
+if [[ -z "$VERSION" ]]; then
+  $DRY_RUN || usage
+  VERSION="0.0.0-dry"
 fi
 
 RELEASES_REPO="josiaschweizer/cuedeck"
@@ -77,9 +97,19 @@ ZIP="$OUT/Cuedeck-$VERSION.zip"
 run mkdir -p "$OUT/appcast"
 run ditto -c -k --keepParent "$APP" "$ZIP"
 run cp "$ZIP" "$OUT/appcast/"
+# A Markdown file named like the zip becomes the update's description in Sparkle's dialog; generate_appcast embeds
+# it as CDATA, so the text needs no escaping here.
+RELEASE_NOTES_MD="$OUT/appcast/Cuedeck-$VERSION.md"
+if [[ -n "$NOTES" ]]; then
+  echo "+ write release notes to $RELEASE_NOTES_MD:"
+  print -r -- "$NOTES" | sed 's/^/    /'
+  $DRY_RUN || print -r -- "$NOTES" > "$RELEASE_NOTES_MD"
+else
+  echo "No release notes given; GitHub gets \"Cuedeck $VERSION\", Sparkle shows no description."
+fi
 # Signs the archive with the private EdDSA key, pasted at the prompt (or from SPARKLE_PRIVATE_KEY) and passed on
 # stdin, so it never lands in a file, the shell history or this script's output.
-echo "+ generate_appcast --ed-key-file - --download-url-prefix https://github.com/$RELEASES_REPO/releases/download/v$VERSION/"
+echo "+ generate_appcast --ed-key-file - --embed-release-notes --download-url-prefix https://github.com/$RELEASES_REPO/releases/download/v$VERSION/"
 if ! $DRY_RUN; then
   SPARKLE_KEY="${SPARKLE_PRIVATE_KEY:-}"
   if [[ -z "$SPARKLE_KEY" ]]; then
@@ -90,7 +120,7 @@ if ! $DRY_RUN; then
     echo "No key entered, aborting." >&2
     exit 1
   fi
-  print -r -- "$SPARKLE_KEY" | "$TOOLS/bin/generate_appcast" --ed-key-file - \
+  print -r -- "$SPARKLE_KEY" | "$TOOLS/bin/generate_appcast" --ed-key-file - --embed-release-notes \
     --download-url-prefix "https://github.com/$RELEASES_REPO/releases/download/v$VERSION/" "$OUT/appcast"
   unset SPARKLE_KEY
 fi
@@ -108,6 +138,8 @@ if $USE_DEVELOPER_ID; then
   run xcrun stapler staple "$DMG"
 fi
 
+GH_NOTES=(--notes "Cuedeck $VERSION")
+[[ -n "$NOTES" ]] && GH_NOTES=(--notes-file "$RELEASE_NOTES_MD")
 run gh release create "v$VERSION" --repo "$RELEASES_REPO" --title "Cuedeck $VERSION" \
-  --notes "Cuedeck $VERSION" "$OUT/appcast/Cuedeck-$VERSION.zip" "$OUT/appcast/appcast.xml" "$DMG"
+  "${GH_NOTES[@]}" "$OUT/appcast/Cuedeck-$VERSION.zip" "$OUT/appcast/appcast.xml" "$DMG"
 echo "Done: v$VERSION"

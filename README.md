@@ -257,7 +257,7 @@ How it is wired:
   exceptions `$(PRODUCT_BUNDLE_IDENTIFIER)-spks` / `-spki` in `Cuedeck.entitlements` (set as `CODE_SIGN_ENTITLEMENTS`;
   it also lists sandbox, camera, network client and user-selected files). No downloader service: the app already has
   `network.client`.
-- `scripts/release.sh <version> [--dry-run]`: archives a Release build with `MARKETING_VERSION=<version>` and
+- `scripts/release.sh <version> [--dry-run] [--notes "text" | --notes-file path]`: archives a Release build with `MARKETING_VERSION=<version>` and
   `CURRENT_PROJECT_VERSION` = UTC timestamp (Sparkle compares that number), signs, zips, runs Sparkle's
   `generate_appcast` with the private key you paste at the prompt (hidden input; or set `SPARKLE_PRIVATE_KEY`) (downloads the Sparkle tools into `build/sparkle-tools` on first use) builds `Cuedeck-<version>.dmg` with `hdiutil` (app plus an Applications link) and creates the GitHub release
   `v<version>` with the zip, `appcast.xml` and the DMG via `gh`. Sparkle only uses the zip. If a "Developer ID Application" certificate and the notary
@@ -284,6 +284,14 @@ One-time setup (Josia):
 
 A release afterwards is one command: `scripts/release.sh 1.1` (test first with `--dry-run`). Installed apps find it within a day or
 via **Nach Updates suchen …**.
+
+Release notes are optional. They become the GitHub release description and, as Markdown, the text in Sparkle's update
+dialog. Without them the release says "Cuedeck <version>" and the dialog shows no description.
+
+```sh
+scripts/release.sh 1.2 --notes "Gerätemanager speichert die Reihenfolge."
+scripts/release.sh 1.2 --notes-file notes/1.2.md
+```
 
 Installing:
 
