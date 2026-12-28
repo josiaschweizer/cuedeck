@@ -28,6 +28,12 @@ nonisolated enum OnlineFiles {
         return UUID(uuidString: folder.lastPathComponent)
     }
 
+    /// Decks with a folder on this Mac.
+    static func deckIDs() -> [UUID] {
+        let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
+        return names?.compactMap(UUID.init(uuidString:)) ?? []
+    }
+
     static func localCopy(of deckID: UUID) -> URL? {
         let files = try? FileManager.default.contentsOfDirectory(
             at: folder(for: deckID), includingPropertiesForKeys: nil)

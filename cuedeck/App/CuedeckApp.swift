@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct CuedeckApp: App {
+    @NSApplicationDelegateAdaptor private var startWindow: StartWindow
+
     init() {
         BundledFonts.register()
         _ = AppUpdater.shared
@@ -18,14 +20,18 @@ struct CuedeckApp: App {
             LabCommands()
         }
 
+        Window("Cuedeck", id: StartWindow.id) {
+            StartView()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .windowBackgroundDragBehavior(.enabled)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.presented)
+
         Settings {
             SettingsView()
         }
-
-        Window("Online-Präsentationen", id: "online") {
-            OnlineDecksView()
-        }
-        .defaultSize(width: 520, height: 460)
 
         Window("Geräte", id: "devices") {
             DeviceManagerView()
@@ -44,7 +50,7 @@ struct LabCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .windowArrangement) {
-            Button("Online-Präsentationen …") { openWindow(id: "online") }
+            Button("Startfenster") { openWindow(id: StartWindow.id) }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             Button("Gerätemanager …") { openWindow(id: "devices") }
                 .keyboardShortcut("i", modifiers: [.command, .shift])

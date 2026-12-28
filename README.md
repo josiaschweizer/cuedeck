@@ -27,6 +27,7 @@ More documents:
 ### What works
 
 - Document app with its own file type `.cuedeck` (type id `ch.josia.cuedeck.project`, MIME `application/x-cuedeck`). Save with ⌘S, autosave afterwards. Finder shows "Cuedeck-Projekt".
+- Start window (at launch, after closing the last presentation, ⇧⌘O): recent files (laptop icon) and online presentations (cloud icon) in one list, new presentation, open file, shared link and account. Presentations opened before are listed without internet too. Code in `cuedeck/Start/`.
 - Import slides: several SVGs or a folder, ordered by file name. Slide list with thumbnails on the left, slide on the right, notes field per slide below.
 - Replace a slide: right-click a slide in the list or menu **Präsentation › Folie ersetzen …**, pick one SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
 - Present with ⌘↩ (toolbar or menu "Präsentation"), starting at the current slide.

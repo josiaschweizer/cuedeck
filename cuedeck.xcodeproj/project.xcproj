@@ -52,8 +52,7 @@
           "package": "Sparkle",
           "product-name": "Sparkle",
           "build-phase": { "build-phase": "frameworks" },
-        },
-        {
+        }, {
           "package": "supabase-swift",
           "product-name": "Supabase",
           "build-phase": { "build-phase": "frameworks" },

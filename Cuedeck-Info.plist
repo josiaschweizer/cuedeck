@@ -47,7 +47,7 @@
 	<key>SupabasePublishableKey</key>
 	<string>sb_publishable_lPhpLDi5RRfX_ISZR-AY9w_UwMbA_ZF</string>
 	<key>CuedeckWebURL</key>
-	<string></string>
+	<string>https://cuedeck-live.vercel.app</string>
 	<key>SUFeedURL</key>
 	<string>https://github.com/josiaschweizer/cuedeck/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>

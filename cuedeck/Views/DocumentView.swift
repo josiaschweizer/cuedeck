@@ -8,6 +8,7 @@ struct DocumentView: View {
     @Binding var document: CuedeckDocument
     let fileURL: URL?
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.undoManager) private var undoManager
     @Environment(\.controlActiveState) private var controlActiveState
     @State private var index = 0
@@ -185,6 +186,8 @@ struct DocumentView: View {
             importSlides(result)
         }
         .onAppear {
+            StartWindow.open = { openWindow(id: StartWindow.id) }
+            dismissWindow(id: StartWindow.id)
             canvasFocused = true
             recoverResults()
             online.start(document: $document, fileURL: fileURL, undoManager: undoManager)
@@ -193,6 +196,7 @@ struct DocumentView: View {
         .onDisappear {
             online.stop()
             ActiveDocument.shared.deactivate(id: windowID)
+            StartWindow.documentClosed()
         }
         .onChange(of: controlActiveState) { _, state in
             if state == .key { ActiveDocument.shared.activate(id: windowID, title: documentTitle, editor: editor) }
@@ -268,8 +272,8 @@ struct DocumentView: View {
                 .help("Eine Kopie im Konto speichern, zum Teilen")
                 .disabled(isUploading)
         }
-        Button("Online-Präsentationen", systemImage: "icloud") { openWindow(id: "online") }
-            .help("Konto und Online-Präsentationen (⇧⌘O)")
+        Button("Startfenster", systemImage: "house") { openWindow(id: StartWindow.id) }
+            .help("Letzte Präsentationen und Konto (⇧⌘O)")
     }
 
     @ViewBuilder
@@ -290,8 +294,8 @@ struct DocumentView: View {
         statusMessage = "Wird hochgeladen …"
         do {
             _ = try await OnlineDecks().create(name: documentTitle, document: document)
-            statusMessage = "Hochgeladen. Öffne die Kopie unter «Online-Präsentationen»."
-            openWindow(id: "online")
+            statusMessage = "Hochgeladen. Öffne die Kopie im Startfenster."
+            openWindow(id: StartWindow.id)
         } catch {
             statusMessage = ""
             importError = OnlineError.text(for: error)

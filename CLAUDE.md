@@ -37,6 +37,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
 | --- | --- |
 | `App/` | App entry point, scenes, menu commands |
 | `Document/` | `.cuedeck` file format: `CuedeckDocument`, `ProjectModel` (`project.json`), `ZipArchive` |
+| `Start/` | Start window: recent local and online presentations, new, open, shared link, account |
 | `Views/` | Editor window (`DocumentView`) |
 | `Slides/` | Slide rendering: `SlideStage` (16:9 stage + block overlay), `DeckWebView`, `SlideView` |
 | `Blocks/` | Live blocks on slides (timer, timer result, screen) and `BlockRegistry` |

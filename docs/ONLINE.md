@@ -22,7 +22,7 @@ both apps work with files as before.
 | --- | --- |
 | `supabase/migrations/` | Tables `decks`, `deck_slides`, `deck_members`, `deck_links`, the bucket `slides`, access rules, `save_deck()`, `join_deck()`, `find_link()` |
 | `web/src/online/` | Account, loading and saving, merging, live changes |
-| `cuedeck/Online/` | The same for the Mac app, plus the window "Online-Präsentationen" (⇧⌘O) and the sharing sheet |
+| `cuedeck/Online/` | The same for the Mac app, plus the sharing sheet; the list and the account are in the start window (`cuedeck/Start/`, ⇧⌘O) |
 
 - Pictures are stored by the SHA-256 of their content, so an unchanged slide is never uploaded again.
 - Merging compares three states: the last common one, mine and the online one. The rules in `OnlineContent.swift` and
