@@ -1,0 +1,70 @@
+# Updating a Cuedeck presentation from Figma
+
+The user gives you a folder with exported slides (PNG, 3840 × 2160, named by slide number) and the link of the Figma Slides file. You do the rest.
+
+## Steps
+
+1. list_presentations. If the presentation is not open, use open_presentation (or create_presentation for a new one).
+2. Read the Figma file with the script below (Figma tool use_figma, read-only; load Figma's own skill first if it asks for that). For a large deck call it several times with other values for FROM and TO, about 20 slides each.
+3. import_slides with the folder as path and figmaIds = the ids of ALL Figma slides in order. This keeps notes and blocks with their slides even if slides were added or moved. The first call may ask the user for access to the folder.
+   Without access to Figma leave figmaIds out; pictures then go to the slides with the same number.
+4. apply_figma with the script's result, unchanged. Speaker notes, skipped slides, timers, results and phone screens come from there. Never shorten or rewrite the notes.
+5. update_settings: every timer needs a stopKey, every group a startKey and a resetKey. Keep existing keys. For new ones suggest free keys, e.g. start "g", reset "r", stop "1" and "2". Never use b, s, arrows, space, return, esc, pageup or pagedown.
+6. check_presentation and fix all problems. Hints may be intended.
+7. render_slides for every slide with blocks and a few others. Look at the pictures: does each timer, result and phone sit exactly in its place? Is there a second, printed copy of a timer below the live one? Then its layer was visible in the export; tell the user to hide it and export that slide again.
+8. Tell the user briefly what changed, by slide number, and what is left for them. Do not claim something you did not check.
+
+## Layer names in Figma
+
+A layer whose name starts with "cuedeck/" becomes a live block at exactly its position:
+
+| Layer name | Block |
+| --- | --- |
+| cuedeck/timer/Google Maps | running timer "Google Maps" (a text layer; its font, size, color and alignment are used) |
+| cuedeck/ergebnis/Google Maps | stopped time of the timer "Google Maps" (a text layer) |
+| cuedeck/bildschirm/1 | live picture of iPhone 1 (a rectangle; its corner radius is used) |
+
+- The same label means the same timer, on every slide.
+- Text layers must be wide enough for "00:00".
+- These layers are hidden in Figma when the slides are exported. A phone screen may stay visible, because the live picture covers it.
+- If a slide obviously has placeholders with other names, tell the user which layers to rename, or ask whether you may rename them. Do not change the Figma file without asking.
+- Blocks from Figma have ids starting with "figma-". If their layer disappears, the block disappears with the next apply_figma. Blocks placed by hand stay.
+
+## Script
+
+```js
+const FROM = 1, TO = 20;
+const slides = figma.getSlideGrid().flat();
+const round = (v) => Math.round(v * 100) / 100;
+const hex = (paints) => {
+  const paint = Array.isArray(paints) && paints.find((p) => p.type === "SOLID" && p.visible !== false);
+  return paint ? "#" + ["r", "g", "b"].map((c) => Math.round(paint.color[c] * 255).toString(16).padStart(2, "0")).join("").toUpperCase() : undefined;
+};
+const textOf = (node, scale) => {
+  const text = node.type === "TEXT" ? node : "findOne" in node ? node.findOne((n) => n.type === "TEXT") : null;
+  if (!text) return undefined;
+  const font = typeof text.fontName === "object" ? text.fontName : {};
+  const size = typeof text.fontSize === "number" ? text.fontSize : undefined;
+  const spacing = typeof text.letterSpacing === "object" ? text.letterSpacing : null;
+  return {
+    font: font.family, weight: font.style, size: size && round(size * scale), color: hex(text.fills), align: text.textAlignHorizontal,
+    letterSpacing: spacing ? round(spacing.unit === "PERCENT" ? spacing.value : size ? (spacing.value / size) * 100 : 0) : undefined,
+  };
+};
+return {
+  figmaIds: slides.map((s) => s.id),
+  slides: slides.slice(FROM - 1, TO).map((slide, i) => {
+    const box = slide.absoluteBoundingBox, scale = 1920 / box.width;
+    return {
+      id: slide.id, number: FROM + i, notes: slide.speakerNotes || "", skipped: !!slide.isSkippedSlide,
+      layers: slide.findAll((n) => /^cuedeck\//i.test(n.name) && n.absoluteBoundingBox).map((n) => ({
+        id: n.id, name: n.name,
+        x: round((n.absoluteBoundingBox.x - box.x) * scale), y: round((n.absoluteBoundingBox.y - box.y) * scale),
+        w: round(n.absoluteBoundingBox.width * scale), h: round(n.absoluteBoundingBox.height * scale),
+        radius: typeof n.cornerRadius === "number" ? round(n.cornerRadius * scale) : undefined,
+        text: textOf(n, scale),
+      })),
+    };
+  }),
+};
+```

@@ -61,7 +61,7 @@ struct DocumentView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 22, alignment: .trailing)
                         // Native thumbnails: one web view per list row would be too heavy.
-                        SlideView(data: document.assets[slide.file], renderer: .native)
+                        SlideView(data: document.assets[slide.file], renderer: .native, maxPixels: 320)
                             .frame(width: 112)
                             .opacity(slide.hidden ? 0.35 : 1)
                             .overlay(alignment: .bottomTrailing) {
@@ -107,7 +107,8 @@ struct DocumentView: View {
                     } else {
                         ContentUnavailableView(
                             "Noch keine Folien", systemImage: "rectangle.stack",
-                            description: Text("SVG-Dateien oder einen Ordner über «Folien importieren» hinzufügen."))
+                            description: Text(
+                                "SVG- oder PNG-Dateien oder einen Ordner über «Folien importieren» hinzufügen."))
                     }
                 }
                 .contentShape(Rectangle())
@@ -180,7 +181,7 @@ struct DocumentView: View {
             }
         }
         .fileImporter(
-            isPresented: $importing, allowedContentTypes: [.svg, .folder],
+            isPresented: $importing, allowedContentTypes: [.svg, .png, .folder],
             allowsMultipleSelection: true
         ) { result in
             importSlides(result)
@@ -191,26 +192,31 @@ struct DocumentView: View {
             canvasFocused = true
             recoverResults()
             online.start(document: $document, fileURL: fileURL, undoManager: undoManager)
-            ActiveDocument.shared.activate(id: windowID, title: documentTitle, editor: editor)
+            activateDocument()
         }
         .onDisappear {
             online.stop()
             ActiveDocument.shared.deactivate(id: windowID)
+            OpenDecks.shared.close(windowID)
             StartWindow.documentClosed()
         }
         .onChange(of: controlActiveState) { _, state in
-            if state == .key { ActiveDocument.shared.activate(id: windowID, title: documentTitle, editor: editor) }
+            if state == .key { activateDocument() }
         }
         .onChange(of: index) {
             selectedBlockID = nil
         }
         .onChange(of: document.assets) { syncOnline() }
-        .onChange(of: fileURL) { syncOnline() }
+        .onChange(of: fileURL) {
+            syncOnline()
+            activateDocument()
+        }
         .onChange(of: presentation == nil) { _, isIdle in online.isPaused = !isIdle }
         .sheet(isPresented: $isSharing) {
             if let deckID = online.deckID { ShareView(deckID: deckID) }
         }
         .onChange(of: document.project.slides) { _, newSlides in
+            index = min(index, max(newSlides.count - 1, 0))
             presentation?.controller.replaceSlides(newSlides, assets: document.assets)
             if let selectedBlockID, !(currentSlide?.blocks.contains { $0.id == selectedBlockID } ?? false) {
                 self.selectedBlockID = nil
@@ -251,6 +257,19 @@ struct DocumentView: View {
                 currentSlideHidden: currentSlide?.hidden ?? false,
                 duplicateBlock: selectedBlockID == nil || !isEditable ? nil : { duplicateSelectedBlock() },
                 deleteBlock: selectedBlockID == nil || !isEditable ? nil : { deleteSelectedBlock() }))
+    }
+
+    /// Makes this the document that the settings window and AI apps work on.
+    private func activateDocument() {
+        ActiveDocument.shared.activate(id: windowID, title: documentTitle, editor: editor)
+        OpenDecks.shared.activate(
+            OpenDeck(
+                id: windowID, title: documentTitle, fileURL: fileURL, document: $document, undoManager: undoManager,
+                isPresenting: { presentation != nil }, canEdit: { canEdit },
+                report: { message in
+                    importError = ""
+                    statusMessage = message
+                }))
     }
 
     // MARK: - Online
@@ -402,25 +421,21 @@ struct DocumentView: View {
         // Yet another view, because only one fileImporter per view works.
         .fileImporter(
             isPresented: Binding(get: { replacingSlide != nil }, set: { if !$0 { replacingSlide = nil } }),
-            allowedContentTypes: [.svg]
+            allowedContentTypes: [.svg, .png]
         ) { result in
             if let target = replacingSlide { replaceSlide(at: target, with: result) }
             replacingSlide = nil
         }
     }
 
-    /// Swaps only the SVG; notes, hidden flag and blocks stay, because they belong to the slide, not the file.
     private func replaceSlide(at target: Int, with result: Result<URL, Error>) {
         guard case .success(let url) = result, slides.indices.contains(target) else { return }
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url), String(decoding: data.prefix(4096), as: UTF8.self).contains("<svg")
-        else {
+        guard let file = SlideFile.read([url]).first else {
             statusMessage = ""
-            importError = "«\(url.lastPathComponent)» ist keine SVG-Datei."
+            importError = "«\(url.lastPathComponent)» ist keine SVG- oder PNG-Datei."
             return
         }
-        document.assets[slides[target].file] = data
+        document.replacePicture(at: target, with: file)
         presentation?.controller.replaceSlides(slides, assets: document.assets)
         index = target
         importError = ""
@@ -449,43 +464,19 @@ struct DocumentView: View {
         index = min(max(index + delta, 0), slides.count - 1)
     }
 
-    /// Imports several SVGs or a folder, ordered by file name.
+    /// Imports several pictures or a folder, ordered by file name.
     private func importSlides(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result else { return }
-        var found: [(name: String, data: Data)] = []
-        let fileManager = FileManager.default
-
-        for url in urls {
-            let accessing = url.startAccessingSecurityScopedResource()
-            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
-            let files =
-                isDirectory
-                ? ((try? fileManager.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
-                : [url]
-            for file in files where file.pathExtension.lowercased() == "svg" {
-                if let data = try? Data(contentsOf: file) {
-                    found.append((file.lastPathComponent, data))
-                }
-            }
-        }
-
-        guard !found.isEmpty else {
-            importError = "Keine SVG-Dateien gefunden."
+        let files = SlideFile.read(urls)
+        guard !files.isEmpty else {
+            importError = "Keine SVG- oder PNG-Dateien gefunden."
             return
         }
         importError = ""
         let firstNew = slides.count
-        for item in found.sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
-            var path = "slides/\(item.name)"
-            var suffix = 2
-            while document.assets[path] != nil {
-                path = "slides/\(suffix)-\(item.name)"
-                suffix += 1
-            }
-            document.assets[path] = item.data
-            document.project.slides.append(Slide(id: UUID().uuidString, file: path))
-        }
+        var updated = document
+        for file in files { updated.append(file) }
+        document = updated
         index = firstNew
         canvasFocused = true
     }

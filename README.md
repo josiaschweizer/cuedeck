@@ -1,6 +1,6 @@
 # Cuedeck
 
-Native macOS app (Swift, SwiftUI) for presentations with live content: SVG slides from Figma plus live blocks (timers, timer results, live iPhone pictures). First use: the FindMySpot school presentation on **2027-01-07**. Finished and tested by **2027-01-06**.
+Native macOS app (Swift, SwiftUI) for presentations with live content: PNG or SVG slides from Figma plus live blocks (timers, timer results, live iPhone pictures). First use: the FindMySpot school presentation on **2027-01-07**. Finished and tested by **2027-01-06**.
 
 More documents:
 
@@ -9,6 +9,7 @@ More documents:
 - [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) – full requirements analysis (F1–F23, N1–N10, data model, iPhone sources, scope)
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) – phases, schedule, risks, open items with status
 - [docs/BLOCKS-EXAMPLE.md](docs/BLOCKS-EXAMPLE.md) – blocks, timers and sources in `project.json`, with example file [docs/blocks-example.json](docs/blocks-example.json)
+- [docs/AI.md](docs/AI.md) – working with Claude and ChatGPT: setup, layer names in Figma, tools
 - Online originals in German (Claude Docs): requirements https://claude.ai/artifact/NEJgPqfKPsdQyayAgUFriR · implementation plan https://claude.ai/artifact/PKWYLGHuTjvNFNS751JVLG
 
 ## Status (2026-12-19)
@@ -28,11 +29,12 @@ More documents:
 
 - Document app with its own file type `.cuedeck` (type id `ch.josia.cuedeck.project`, MIME `application/x-cuedeck`). Save with ⌘S, autosave afterwards. Finder shows "Cuedeck-Projekt".
 - Start window (at launch, after closing the last presentation, ⇧⌘O): recent files (laptop icon) and online presentations (cloud icon) in one list, new presentation, open file, shared link and account. Presentations opened before are listed without internet too. Code in `cuedeck/Start/`.
-- Import slides: several SVGs or a folder, ordered by file name. Slide list with thumbnails on the left, slide on the right, notes field per slide below.
-- Replace a slide: right-click a slide in the list or menu **Präsentation › Folie ersetzen …**, pick one SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
+- **Claude and ChatGPT** can do everything in the running app: import exported slides, take over notes and blocks from Figma, set up timers and keys, look at slides and check for mistakes. Backups are saved before. See [docs/AI.md](docs/AI.md).
+- Import slides: several PNGs or SVGs or a folder, ordered by file name. Slide list with thumbnails on the left, slide on the right, notes field per slide below.
+- Replace a slide: right-click a slide in the list or menu **Präsentation › Folie ersetzen …**, pick one PNG or SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
 - Present with ⌘↩ (toolbar or menu "Präsentation"), starting at the current slide.
 - Projector: borderless full screen on the second screen (otherwise the main screen), black, fitted to 16:9, cursor hidden, cross-fade (default 300 ms from `settings.fadeMs`).
-- Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens.
+- Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens. Bold and italic text in notes (Markdown, as Figma writes it) is shown as such.
 - Connecting or disconnecting a screen rearranges the windows automatically.
 - Hide a slide: toolbar button (eye), right-click in the slide list or **Präsentation › Folie ausblenden**. Hidden slides are dimmed with an eye icon in the list and skipped while presenting (a direct jump with number + ↩ still reaches them).
 - Prototype lab (menu Window › Prototyp-Labor, ⇧⌘L): iPhone via USB, window capture (AirPlay), SVG comparison native vs. WebKit.
@@ -112,6 +114,9 @@ In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while th
 | 12-19 | Screen block background | Read "backing" as the color behind the live picture: new optional `background` (hex) on screen blocks, used for the "nicht verbunden" placeholder and around a "fit" picture; default black. |
 | 12-26 | App updates | Sparkle 2 with GitHub releases of the code repo `josiaschweizer/cuedeck`, which Josia made public so Sparkle can download without login (a separate releases repo was the alternative). First third-party dependency, accepted by Josia. Updates stay inactive until the package and the public key are in place, so nothing changes for the presentation on 01-07. Developer ID and notarization are used automatically once available. |
 | 12-28 | Online presentations | Supabase with e-mail login, sharing by link, working together per slide (see [docs/ONLINE.md](docs/ONLINE.md)). `supabase-swift` is the second accepted third-party package. The Mac app always works on a local copy, so presenting needs no internet. |
+| 12-28 | Interface for AI apps | MCP, written by hand (no further package), as a second windowless process of the app that talks to the running app over a Unix socket. So Claude and ChatGPT use the same tools, changes are visible at once and undoable, and no network port is open. The AI cannot delete online presentations, share links or change anything while presenting (Josia's decision). |
+| 12-28 | PNG slides | Slides can be PNG as well as SVG, recognized by content, not by name. A PNG shows exactly what Figma shows and needs no WebKit rendering. The path in the online storage keeps the ending `.svg`, because older files and access rules use it. |
+| 12-28 | Slides and Figma | Each slide can store its Figma node id (`figmaId`), so a new export finds its slide again after slides were added or moved. Blocks from Figma have ids starting with `figma-`; Figma decides their position and looks, Cuedeck everything else. |
 | 12-28 | Unsaved online changes in the web version | Kept in the browser as a small draft (only changed slides) and merged when the deck is opened again. A failed save followed by a reload lost everything before. |
 
 ## Code structure
@@ -123,7 +128,7 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `CuedeckApp.swift` – entry point: `DocumentGroup` for `.cuedeck` documents, the "Prototyp-Labor" window (⇧⌘L) and the "Präsentation" menu with "Präsentieren" (⌘↩).
 
 **Document/**
-- `CuedeckDocument.swift` – `FileDocument` for `.cuedeck`: reads and writes the ZIP archive (`project.json` plus `slides/*.svg`), defines `UTType.cuedeck`.
+- `CuedeckDocument.swift` – `FileDocument` for `.cuedeck`: reads and writes the ZIP archive (`project.json` plus `slides/`), defines `UTType.cuedeck`.
 - `ProjectModel.swift` – data model of `project.json` (settings, slides with notes/hidden/blocks, timers, timer groups, source slots, results); tolerant of missing fields.
 - `ProjectModel+Editing.swift`, `ProjectModel+Titles.swift` – adding groups, timers and slots with readable ids; labels for the UI.
 - `KeyList.swift` – one or several key names, read from a string or an array.
@@ -132,6 +137,7 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `ResultsStore.swift` – the open document's timer results, kept out of the undoable document value; journal first, then autosave.
 - `DocumentAutosave.swift` – marks the document changed (without an undo step) and autosaves right after a timer stops.
 - `BlockImport.swift` – "Bausteine aus JSON laden": blocks per slide number, timers, groups, sources.
+- `SlideFile.swift` – a slide picture to import; adding and replacing pictures.
 - `ZipArchive.swift` – minimal ZIP reader and writer without third-party code (Deflate or Stored, own CRC32).
 
 **Blocks/**
@@ -140,6 +146,14 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `TimerBlockView.swift`, `TimerResultBlockView.swift`, `ScreenBlockView.swift` – the three block types.
 - `BlockText.swift`, `BlockFont.swift`, `Color+Hex.swift` – text styled from `project.json` (font family and weight with system fallback, size in slide pixels, letter spacing, color, alignment).
 - `LiveVideoView.swift` – one display of a source slot (its own `AVSampleBufferDisplayLayer`).
+
+**Assistant/** (interface for AI apps, see [docs/AI.md](docs/AI.md))
+- `AssistantBridge.swift` – the process `cuedeck --mcp`: MCP on standard input and output.
+- `AssistantSocket.swift`, `AssistantServer.swift`, `AssistantMessage.swift` – connection between the bridge and the running app.
+- `AssistantTools.swift` – runs the tools; every change goes through the open document with backup, undo step and autosave.
+- `SlideUpdate.swift`, `FigmaSlide.swift` – new pictures for existing slides; notes and blocks from Figma layers.
+- `DeckCheck.swift`, `DeckRenderer.swift` – finds mistakes; pictures of slides with blocks.
+- `DeckBackups.swift`, `FolderAccess.swift`, `OpenDecks.swift` – backups, access to folders, the open document windows.
 
 **Views/**
 - `DocumentView.swift` – main window: slide list with thumbnails (hidden slides dimmed), block palette, editable slide, notes field, inspector, keyboard navigation and block keys, slide import, starting the presentation.
@@ -162,7 +176,9 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `ActiveDocument.swift` – the document window that was key last, for the project part of the settings window.
 
 **Slides/**
-- `SlideView.swift` – single SVG slide at 16:9, either native (`NSImageView`) or WebKit; contains `SlideWebView` (WKWebView without mouse interaction and without a white background).
+- `SlideFormat.swift` – SVG or PNG, recognized by content.
+- `DeckView.swift` – the editor's slide picture: PNG natively, SVG in `DeckWebView`.
+- `SlideView.swift` – single slide at 16:9, either native (`NSImageView`) or WebKit; contains `SlideWebView` (WKWebView without mouse interaction and without a white background).
 - `SlideStage.swift` – shared slide stage for editor, presenter view and projector: black, 16:9, with the block layer on top (`BlockOverlay`, positions in percent, cross-fades with the slide).
 - `DeckWebView.swift` – one WKWebView with all slides stacked, switched via JavaScript; used in the editor.
 

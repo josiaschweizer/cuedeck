@@ -6,7 +6,7 @@ nonisolated extension UTType {
     static let cuedeck = UTType(exportedAs: "ch.josia.cuedeck.project")
 }
 
-/// A .cuedeck file is a ZIP archive containing project.json and slides/*.svg.
+/// A .cuedeck file is a ZIP archive containing project.json and slides/*.svg or *.png.
 nonisolated struct CuedeckDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.cuedeck] }
 

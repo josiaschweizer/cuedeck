@@ -39,6 +39,7 @@ struct OnlineDecks {
     private var pictures: StorageFileApi { client.storage.from("slides") }
 
     // Storage policies compare lowercase paths, as Postgres writes UUIDs.
+    // The ending is always .svg, also for a PNG: rows and access rules only know the hash.
     private static func path(_ deckID: UUID, _ hash: String) -> String {
         "\(deckID.uuidString.lowercased())/\(hash).svg"
     }
@@ -192,7 +193,8 @@ struct OnlineDecks {
         do {
             try await pictures.upload(
                 Self.path(deckID, hash), data: picture,
-                options: FileOptions(cacheControl: "31536000", contentType: "image/svg+xml"))
+                options: FileOptions(
+                    cacheControl: "31536000", contentType: SlideFormat(picture)?.mimeType ?? "image/svg+xml"))
         } catch let error as StorageError where error.statusCode == "409" {
             // The same content is already there.
         }

@@ -5,11 +5,12 @@ Guidelines for working on Cuedeck. Read this before changing code or docs.
 ## Project
 
 Cuedeck is a native macOS document app (Swift, SwiftUI) for presentations with live content:
-SVG slides exported from Figma, plus live blocks on top (timers, timer results, live iPhone screens).
+PNG or SVG slides exported from Figma, plus live blocks on top (timers, timer results, live iPhone screens).
 First use: a school presentation on 2027-01-07. Feature freeze: 2027-01-03.
 
 - Handover and current status: `docs/STATUS.md` (read first)
 - Requirements: `docs/REQUIREMENTS.md` (F1–F23, N1–N10)
+- Claude and ChatGPT: `docs/AI.md`
 - Block JSON format: `docs/BLOCKS-EXAMPLE.md`
 - Phases and status: `docs/IMPLEMENTATION_PLAN.md`
 - Current state and decisions: `README.md`
@@ -44,6 +45,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
 | `Presentation/` | Running presentation: controller, session/windows, projector and presenter views, key routing, timers, bitmap cache |
 | `Sources/` | Live picture sources: `SourceHub` and `LiveFeed`s for screen blocks, `VideoSource`s for the lab |
 | `Online/` | Account, online presentations, sharing and sync (see `docs/ONLINE.md`) |
+| `Assistant/` | Interface for Claude and ChatGPT: MCP bridge process, tools, backups (see `docs/AI.md`) |
 | `Lab/` | Throwaway prototypes (Window › Prototyp-Labor, ⇧⌘L) |
 
 Key principles:

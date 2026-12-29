@@ -1,0 +1,810 @@
+[
+  {
+    "name": "get_guide",
+    "title": "Anleitung lesen",
+    "description": "How to update a presentation from exported slides and a Figma Slides file, step by step, with the script that reads notes and placeholder layers from Figma. Read this first whenever new slide pictures or Figma are involved.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "Anleitung lesen",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_presentations",
+    "title": "Präsentationen auflisten",
+    "description": "Presentations open in Cuedeck, the one used last first, and recently used ones that can be opened.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "title": "Präsentationen auflisten",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "open_presentation",
+    "title": "Präsentation öffnen",
+    "description": "Opens a presentation in Cuedeck.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Id from the recent list, or the absolute path of a .cuedeck file."
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "title": "Präsentation öffnen",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_presentation",
+    "title": "Präsentation anlegen",
+    "description": "Creates an empty presentation as a new .cuedeck file and opens it. Never overwrites a file.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "File name without ending."
+        },
+        "folder": {
+          "type": "string",
+          "description": "Absolute path of the folder for the file. The user may be asked for access."
+        }
+      },
+      "required": [
+        "name",
+        "folder"
+      ]
+    },
+    "annotations": {
+      "title": "Präsentation anlegen",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_presentation",
+    "title": "Präsentation lesen",
+    "description": "Everything in a presentation: slides with ids, notes and blocks, timers, timer groups, devices and keys.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "slides": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Only these slide numbers. Default: all."
+        },
+        "notes": {
+          "type": "boolean",
+          "description": "false leaves the speaker notes out. Default: true."
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "Präsentation lesen",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "import_slides",
+    "title": "Folien importieren",
+    "description": "Imports PNG or SVG slides from a folder or a single file. Existing slides keep notes, blocks and hidden flags; only their pictures change. The user may be asked for access to the folder; if the answer says so, call again after they confirmed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "path": {
+          "type": "string",
+          "description": "Absolute path of the folder or file. File names contain the slide number, e.g. 07.png."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "update",
+            "append"
+          ],
+          "description": "update (default): picture 7 replaces the picture of slide 7, higher numbers become new slides. append: all pictures become new slides at the end."
+        },
+        "figmaIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Node ids of ALL slides of the Figma file in order (see get_guide). Slides are then found by id and brought into Figma's order."
+        },
+        "removeMissing": {
+          "type": "boolean",
+          "description": "With figmaIds: remove slides that no longer exist in Figma. Default false; only after the user agreed."
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "annotations": {
+      "title": "Folien importieren",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "apply_figma",
+    "title": "Notizen und Bausteine aus Figma übernehmen",
+    "description": "Takes over speaker notes, skipped slides and the layers named cuedeck/… from Figma. Pass the \"slides\" of the script in get_guide unchanged, after import_slides. Can be called in several parts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "slides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "number"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Node id of the slide."
+              },
+              "number": {
+                "type": "integer"
+              },
+              "notes": {
+                "type": "string",
+                "description": "Speaker notes, complete and unchanged."
+              },
+              "skipped": {
+                "type": "boolean"
+              },
+              "layers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "x",
+                    "y",
+                    "w",
+                    "h"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Node id of the layer."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "cuedeck/timer/…, cuedeck/ergebnis/… or cuedeck/bildschirm/1"
+                    },
+                    "x": {
+                      "type": "number",
+                      "description": "Pixels on the 1920 × 1080 slide."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Pixels."
+                    },
+                    "w": {
+                      "type": "number",
+                      "description": "Pixels."
+                    },
+                    "h": {
+                      "type": "number",
+                      "description": "Pixels."
+                    },
+                    "radius": {
+                      "type": "number",
+                      "description": "Pixels."
+                    },
+                    "text": {
+                      "type": "object",
+                      "properties": {
+                        "font": {
+                          "type": "string",
+                          "description": "Family."
+                        },
+                        "weight": {
+                          "type": "string",
+                          "description": "Style name in Figma."
+                        },
+                        "size": {
+                          "type": "number",
+                          "description": "Pixels."
+                        },
+                        "letterSpacing": {
+                          "type": "number",
+                          "description": "Percent."
+                        },
+                        "color": {
+                          "type": "string",
+                          "description": "#RRGGBB"
+                        },
+                        "align": {
+                          "type": "string",
+                          "description": "LEFT, CENTER or RIGHT"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "slides"
+      ]
+    },
+    "annotations": {
+      "title": "Notizen und Bausteine aus Figma übernehmen",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_slides",
+    "title": "Folien bearbeiten",
+    "description": "Changes notes, hidden flag or blocks of slides by hand. Only given fields change. \"blocks\" replaces all blocks of the slide, so include those that should stay.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "slides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "slide"
+            ],
+            "properties": {
+              "slide": {
+                "description": "Slide number (from 1) or slide id.",
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "notes": {
+                "type": "string",
+                "description": "Complete speaker notes. Markdown for bold and italic."
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "Hidden slides are skipped while presenting."
+              },
+              "blocks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "x",
+                    "y",
+                    "w",
+                    "h"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Keep it for existing blocks; leave out for new ones."
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "timer",
+                        "timerResult",
+                        "screen"
+                      ],
+                      "description": "Running timer, stopped time of a timer, or live iPhone picture."
+                    },
+                    "x": {
+                      "type": "number",
+                      "description": "Left edge in percent of the slide width (0–100)."
+                    },
+                    "y": {
+                      "type": "number",
+                      "description": "Top edge in percent of the slide height."
+                    },
+                    "w": {
+                      "type": "number",
+                      "description": "Width in percent of the slide width."
+                    },
+                    "h": {
+                      "type": "number",
+                      "description": "Height in percent of the slide height."
+                    },
+                    "timer": {
+                      "type": "string",
+                      "description": "timer, timerResult: id of a timer."
+                    },
+                    "placeholder": {
+                      "type": "string",
+                      "description": "timerResult: text before the timer was stopped, usually ?:??"
+                    },
+                    "source": {
+                      "type": "string",
+                      "description": "screen: id of a device."
+                    },
+                    "fill": {
+                      "type": "string",
+                      "enum": [
+                        "fill",
+                        "fit"
+                      ],
+                      "description": "screen: crop to the frame or show everything."
+                    },
+                    "radius": {
+                      "type": "number",
+                      "description": "screen: corner radius in pixels of the 1920 px wide slide."
+                    },
+                    "island": {
+                      "type": "boolean",
+                      "description": "screen: draw a Dynamic Island."
+                    },
+                    "background": {
+                      "type": "string",
+                      "description": "screen: color behind the picture, #RRGGBB."
+                    },
+                    "style": {
+                      "type": "object",
+                      "description": "timer, timerResult.",
+                      "properties": {
+                        "font": {
+                          "type": "string",
+                          "description": "Family, e.g. Geist Mono."
+                        },
+                        "weight": {
+                          "type": "string",
+                          "enum": [
+                            "thin",
+                            "extralight",
+                            "light",
+                            "regular",
+                            "medium",
+                            "semibold",
+                            "bold",
+                            "extrabold",
+                            "black"
+                          ]
+                        },
+                        "size": {
+                          "type": "number",
+                          "description": "Pixels on the 1920 px wide slide."
+                        },
+                        "letterSpacing": {
+                          "type": "number",
+                          "description": "Percent of the font size, as in Figma."
+                        },
+                        "color": {
+                          "type": "string",
+                          "description": "#RRGGBB"
+                        },
+                        "align": {
+                          "type": "string",
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "slides"
+      ]
+    },
+    "annotations": {
+      "title": "Folien bearbeiten",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "arrange_slides",
+    "title": "Folien ordnen",
+    "description": "Changes the order of slides or removes slides. Remove slides only if the user asked for it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "description": "Slide number (from 1) or slide id.",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "description": "All remaining slides in their new order. Numbers are the current ones."
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "description": "Slide number (from 1) or slide id.",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "Folien ordnen",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_settings",
+    "title": "Timer, Geräte und Tasten",
+    "description": "Creates, changes or removes timers, timer groups and devices, and sets keys and the cross-fade.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "timerGroups": {
+          "type": "object",
+          "description": "Timers of a group start together. By id; given fields are changed, others stay, null removes the entry.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "Name shown to the user."
+                  },
+                  "startKey": {
+                    "description": "One key or several, e.g. \"g\" or [\"2\", \"pagedown\"]. Single characters or: space, return, enter, tab, esc, delete, left, right, up, down, pageup, pagedown, home, end, f1–f12, num0–num9.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "resetKey": {
+                    "description": "One key or several, e.g. \"g\" or [\"2\", \"pagedown\"]. Single characters or: space, return, enter, tab, esc, delete, left, right, up, down, pageup, pagedown, home, end, f1–f12, num0–num9.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "timers": {
+          "type": "object",
+          "description": "Stopwatches. By id; given fields are changed, others stay, null removes the entry.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "Name shown to the user."
+                  },
+                  "group": {
+                    "type": "string",
+                    "description": "Id of a timer group."
+                  },
+                  "stopKey": {
+                    "description": "One key or several, e.g. \"g\" or [\"2\", \"pagedown\"]. Single characters or: space, return, enter, tab, esc, delete, left, right, up, down, pageup, pagedown, home, end, f1–f12, num0–num9.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "devices": {
+          "type": "object",
+          "description": "Places for iPhones; blocks of type screen refer to them. The first id in natural order is device 1. By id; given fields are changed, others stay, null removes the entry.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "description": "Name shown to the user."
+                  },
+                  "switchKey": {
+                    "description": "One key or several, e.g. \"g\" or [\"2\", \"pagedown\"]. Single characters or: space, return, enter, tab, esc, delete, left, right, up, down, pageup, pagedown, home, end, f1–f12, num0–num9.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sources": {
+                    "type": "array",
+                    "description": "Main source first, then fallbacks. {\"type\":\"usb\"} is the next free iPhone.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "usb",
+                            "window"
+                          ]
+                        },
+                        "match": {
+                          "type": "string",
+                          "description": "Part of the iPhone's name or of the window title."
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "fadeMs": {
+          "type": "integer",
+          "description": "Cross-fade between slides in milliseconds, usually 300."
+        },
+        "resetResultsKey": {
+          "description": "One key or several, e.g. \"g\" or [\"2\", \"pagedown\"]. Single characters or: space, return, enter, tab, esc, delete, left, right, up, down, pageup, pagedown, home, end, f1–f12, num0–num9.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "Timer, Geräte und Tasten",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "render_slides",
+    "title": "Folien ansehen",
+    "description": "Pictures of slides with their blocks, to check positions. Timers show 0:00, results ?:?? and phones a placeholder.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "slides": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "maxItems": 6,
+          "description": "Slide numbers, up to 6."
+        },
+        "width": {
+          "type": "integer",
+          "description": "Pixels, 320–960; up to 1920 for a single slide. Default 960."
+        }
+      },
+      "required": [
+        "slides"
+      ]
+    },
+    "annotations": {
+      "title": "Folien ansehen",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "check_presentation",
+    "title": "Präsentation prüfen",
+    "description": "Finds mistakes that would show up while presenting: missing pictures, wrong size, blocks outside the slide, missing timers, missing or conflicting keys, slides without notes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "Präsentation prüfen",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_backups",
+    "title": "Sicherungen auflisten",
+    "description": "Backups of a presentation, newest first. One is saved before every import, reordering or restore, and before a series of smaller changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "title": "Sicherungen auflisten",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "restore_backup",
+    "title": "Sicherung wiederherstellen",
+    "description": "Brings back a backup of the whole presentation. The current state is backed up first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "backup": {
+          "type": "string",
+          "description": "Name from list_backups."
+        }
+      },
+      "required": [
+        "backup"
+      ]
+    },
+    "annotations": {
+      "title": "Sicherung wiederherstellen",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+    }
+  }
+]

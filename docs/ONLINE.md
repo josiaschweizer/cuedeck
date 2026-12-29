@@ -24,7 +24,8 @@ both apps work with files as before.
 | `web/src/online/` | Account, loading and saving, merging, live changes |
 | `cuedeck/Online/` | The same for the Mac app, plus the sharing sheet; the list and the account are in the start window (`cuedeck/Start/`, ⇧⌘O) |
 
-- Pictures are stored by the SHA-256 of their content, so an unchanged slide is never uploaded again.
+- Pictures are stored by the SHA-256 of their content, so an unchanged slide is never uploaded again. The path
+  always ends in `.svg`, also for PNG; the content type tells the format.
 - Merging compares three states: the last common one, mine and the online one. The rules in `OnlineContent.swift` and
   `deck-changes.ts` must stay the same.
 - The Mac app works on a local copy in Application Support (`Cuedeck/Online/<id>/`), so editing and presenting need no

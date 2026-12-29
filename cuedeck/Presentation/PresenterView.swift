@@ -93,9 +93,12 @@ struct PresenterView: View {
         .background(Color(white: 0.08))
     }
 
-    private var notesText: String {
+    /// Notes from Figma mark bold and italic text as Markdown.
+    private var notesText: AttributedString {
         let notes = controller.current?.notes ?? ""
-        return notes.isEmpty ? "Keine Notizen zu dieser Folie." : notes
+        guard !notes.isEmpty else { return "Keine Notizen zu dieser Folie." }
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: notes, options: options)) ?? AttributedString(notes)
     }
 
     private var projectorButtonTitle: String {

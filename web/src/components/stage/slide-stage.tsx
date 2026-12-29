@@ -5,12 +5,12 @@ import type { Block } from "@/lib/project";
 import { slideBitmap } from "@/lib/slide-bitmaps";
 import { BlockView } from "./block-view";
 
-type SVGBytes = Uint8Array<ArrayBuffer>;
+type PictureBytes = Uint8Array<ArrayBuffer>;
 
 interface SlideStageProps {
     /** Changes with the slide and starts the cross-fade; undefined shows black. */
     slideID: string | undefined;
-    bytes: SVGBytes | undefined;
+    bytes: PictureBytes | undefined;
     blocks: Block[];
     fadeMs?: number;
     /** Small previews get a small bitmap; letting CSS shrink a 4K one leaves jagged text. */
@@ -20,7 +20,7 @@ interface SlideStageProps {
 interface Layer {
     id: number;
     slideID: string | undefined;
-    bytes: SVGBytes | undefined;
+    bytes: PictureBytes | undefined;
     blocks: Block[];
 }
 

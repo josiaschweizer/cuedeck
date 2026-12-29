@@ -27,6 +27,9 @@ start without questions. Details live in the documents linked at the end.
   - Settings window (⌘,) with "Taste drücken", several keys per action, conflict warnings, `settings.json`
     export/import. Code in `cuedeck/Settings/`.
   - Hide/unhide slides in the editor (toolbar, context menu, Präsentation menu).
+- Interface for Claude and ChatGPT and PNG slides are built (`docs/AI.md`). Tested with a copy of the presentation,
+  with an own MCP client and with ChatGPT's command line. Not tested: the folder dialog, the refusal while presenting,
+  the Claude app, a run with the live Figma file.
 - After phase 4: slide 22.
 - Then phase 5 (real deck: all 33 slides, positions from Figma, blocks on slides 02, 22, 32)
   and phase 6 (dress rehearsal in the classroom, 2027-01-05/06, bug fixes only).
@@ -51,6 +54,8 @@ The README's decisions table has the full technical history (performance, ZIP, r
 
 ## Open items
 
+- AI interface: enter it in the settings of Claude and ChatGPT, name the placeholder layers in Figma (`docs/AI.md`).
+- Run the migration `20261228230000_png_slides.sql`, otherwise PNG slides cannot be uploaded.
 - Online presentations (`docs/ONLINE.md`): built in both apps, not yet tested against the real Supabase project.
   The web version runs at https://cuedeck-live.vercel.app.
 - Test with two iPhones over USB at once (directly on the Mac, no hub). If stable, AirPlay can be dropped.
@@ -66,4 +71,5 @@ The README's decisions table has the full technical history (performance, ZIP, r
 - [CLAUDE.md](../CLAUDE.md) – guidelines for code, comments, language and docs.
 - [docs/REQUIREMENTS.md](REQUIREMENTS.md) – requirements F1–F23, N1–N10.
 - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) – phases, schedule, risks.
+- [docs/AI.md](AI.md) – Claude and ChatGPT: setup, layer names in Figma, tools.
 - [docs/BLOCKS-EXAMPLE.md](BLOCKS-EXAMPLE.md) – blocks, timers and sources in `project.json`.

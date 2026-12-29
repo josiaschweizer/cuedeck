@@ -23,13 +23,11 @@ struct SlideStage<Content: View>: View {
     }
 }
 
-extension SlideStage where Content == DeckWebView {
-    /// Slide from a deck: one web view for all slides, no reload when changing slides.
-    init(deck slides: [Data?], index: Int?, blocks: [Block] = [], fade: Double = 0) {
+extension SlideStage where Content == DeckView {
+    init(deck slides: [Data?], index: Int?, blocks: [Block] = []) {
         self.blocks = blocks
         self.transitionKey = index ?? -1
-        self.fade = fade
-        self.content = DeckWebView(slides: slides, index: index, fade: fade)
+        self.content = DeckView(slides: slides, index: index)
     }
 }
 

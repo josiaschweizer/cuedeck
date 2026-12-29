@@ -2,14 +2,16 @@
  * Slides rendered to bitmaps. Figma's full-slide blur filters are too slow to redraw on every change, so each slide
  * is drawn once and views copy the bitmap. Slides are identified by their bytes object, which is never mutated.
  */
-type SVGBytes = Uint8Array<ArrayBuffer>;
+import { pictureFormat, pictureMimeType } from "./deck-file";
+
+type PictureBytes = Uint8Array<ArrayBuffer>;
 
 const maxCached = 8;
-const images = new WeakMap<SVGBytes, Promise<HTMLImageElement>>();
+const images = new WeakMap<PictureBytes, Promise<HTMLImageElement>>();
 /** By width. */
-const thumbnails = new WeakMap<SVGBytes, Map<number, Promise<HTMLCanvasElement>>>();
+const thumbnails = new WeakMap<PictureBytes, Map<number, Promise<HTMLCanvasElement>>>();
 /** Least recently used first. */
-const cache = new Map<SVGBytes, HTMLCanvasElement | Promise<HTMLCanvasElement>>();
+const cache = new Map<PictureBytes, HTMLCanvasElement | Promise<HTMLCanvasElement>>();
 
 /** Wide enough for full screen on the current screen, limited to 4K. */
 function pixelWidth(): number {
@@ -17,24 +19,25 @@ function pixelWidth(): number {
     return Math.round(Math.min(3840, Math.max(1920, fitted)));
 }
 
-function loadImage(bytes: SVGBytes): Promise<HTMLImageElement> {
+function loadImage(bytes: PictureBytes): Promise<HTMLImageElement> {
     let loading = images.get(bytes);
     if (!loading) {
         // Browsers cannot draw an SVG without a size to a canvas.
-        const tag = new TextDecoder().decode(bytes.subarray(0, 4096)).match(/<svg\b[^>]*>/)?.[0] ?? "";
+        const isPNG = pictureFormat(bytes) === "png";
+        const tag = isPNG ? "" : (new TextDecoder().decode(bytes.subarray(0, 4096)).match(/<svg\b[^>]*>/)?.[0] ?? "");
         const part =
             !tag || /\swidth=/.test(tag)
                 ? bytes
                 : new TextDecoder().decode(bytes).replace("<svg", '<svg width="1920" height="1080"');
         const image = new Image();
-        image.src = URL.createObjectURL(new Blob([part], { type: "image/svg+xml" }));
+        image.src = URL.createObjectURL(new Blob([part], { type: pictureMimeType(bytes) }));
         loading = image.decode().then(() => image);
         images.set(bytes, loading);
     }
     return loading;
 }
 
-async function draw(bytes: SVGBytes, width: number): Promise<HTMLCanvasElement> {
+async function draw(bytes: PictureBytes, width: number): Promise<HTMLCanvasElement> {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = Math.round((width * 9) / 16);
@@ -56,7 +59,7 @@ async function draw(bytes: SVGBytes, width: number): Promise<HTMLCanvasElement> 
 }
 
 /** The slide's bitmap, or a promise while it is being drawn. */
-export function slideBitmap(bytes: SVGBytes): HTMLCanvasElement | Promise<HTMLCanvasElement> {
+export function slideBitmap(bytes: PictureBytes): HTMLCanvasElement | Promise<HTMLCanvasElement> {
     let entry = cache.get(bytes);
     if (!entry) {
         const drawing = draw(bytes, pixelWidth()).then((canvas) => {
@@ -74,14 +77,14 @@ export function slideBitmap(bytes: SVGBytes): HTMLCanvasElement | Promise<HTMLCa
     return entry;
 }
 
-export async function prefetchBitmaps(slides: (SVGBytes | undefined)[]) {
+export async function prefetchBitmaps(slides: (PictureBytes | undefined)[]) {
     for (const bytes of slides) if (bytes) await slideBitmap(bytes);
 }
 
 let thumbnailQueue: Promise<unknown> = Promise.resolve();
 
 /** Small picture; drawn one after the other to keep the page responsive. */
-export function slideThumbnail(bytes: SVGBytes, width: number): Promise<HTMLCanvasElement> {
+export function slideThumbnail(bytes: PictureBytes, width: number): Promise<HTMLCanvasElement> {
     const sizes = thumbnails.get(bytes) ?? new Map<number, Promise<HTMLCanvasElement>>();
     thumbnails.set(bytes, sizes);
     let drawing = sizes.get(width);

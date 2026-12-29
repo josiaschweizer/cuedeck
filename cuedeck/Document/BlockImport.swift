@@ -26,7 +26,7 @@ nonisolated struct BlockImport: Decodable {
         do {
             return try JSONDecoder().decode(BlockImport.self, from: data)
         } catch let error as DecodingError {
-            throw ImportError.unreadable(Self.describe(error))
+            throw ImportError.unreadable(error.summary)
         }
     }
 
@@ -51,16 +51,5 @@ nonisolated struct BlockImport: Decodable {
         if let resetResultsKey { updated.settings.resetResultsKey = resetResultsKey }
         project = updated
         return count
-    }
-
-    private static func describe(_ error: DecodingError) -> String {
-        switch error {
-        case .dataCorrupted(let context), .keyNotFound(_, let context), .typeMismatch(_, let context),
-            .valueNotFound(_, let context):
-            let path = context.codingPath.map(\.stringValue).joined(separator: ".")
-            return path.isEmpty ? context.debugDescription : "\(path): \(context.debugDescription)"
-        @unknown default:
-            return error.localizedDescription
-        }
     }
 }

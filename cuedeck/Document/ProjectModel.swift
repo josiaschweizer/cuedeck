@@ -65,11 +65,13 @@ nonisolated struct ProjectSettings: Codable, Equatable {
 
 nonisolated struct Slide: Codable, Equatable, Identifiable {
     var id: String
-    /// Path inside the archive, e.g. "slides/02.svg".
+    /// Path inside the archive, e.g. "slides/02.png".
     var file: String
     var notes: String = ""
     var hidden: Bool = false
     var blocks: [Block] = []
+    /// Node id of the slide in Figma, so a new export finds its slide again after slides were added or moved.
+    var figmaId: String?
 }
 
 nonisolated extension Slide {
@@ -81,6 +83,7 @@ nonisolated extension Slide {
         hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         // One malformed block must not make the whole file unreadable.
         blocks = (try? container.decodeIfPresent([LossyBlock].self, forKey: .blocks))?.compactMap(\.block) ?? []
+        figmaId = try? container.decodeIfPresent(String.self, forKey: .figmaId)
     }
 }
 

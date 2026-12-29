@@ -8,18 +8,20 @@ enum SlideRenderer: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// Shows one SVG slide at 16:9. WebKit is the default (full SVG support including Figma filters);
-/// native rendering via NSImage remains for thumbnails and the prototype lab.
+/// Shows one slide at 16:9. WebKit is the default (full SVG support including Figma filters);
+/// native rendering remains for thumbnails and the prototype lab.
 struct SlideView: View {
     let data: Data?
     var renderer: SlideRenderer = .webkit
+    /// Limits decoded PNGs; vectors are not affected.
+    var maxPixels: Int?
 
     var body: some View {
         ZStack {
             Color.black
             if let data {
                 switch renderer {
-                case .native: NativeSVGView(data: data)
+                case .native: NativeSlideView(data: data, maxPixels: maxPixels)
                 case .webkit: WebSVGView(data: data)
                 }
             }
@@ -28,9 +30,10 @@ struct SlideView: View {
     }
 }
 
-/// NSImageView redraws the SVG as vectors at any size, so it stays sharp on the projector.
-struct NativeSVGView: NSViewRepresentable {
+/// NSImageView redraws an SVG as vectors at any size, so it stays sharp.
+struct NativeSlideView: NSViewRepresentable {
     let data: Data
+    var maxPixels: Int?
 
     func makeNSView(context: Context) -> NSImageView {
         let view = NSImageView()
@@ -47,7 +50,11 @@ struct NativeSVGView: NSViewRepresentable {
     func updateNSView(_ view: NSImageView, context: Context) {
         guard context.coordinator.loaded != data else { return }
         context.coordinator.loaded = data
-        view.image = NSImage(data: data)
+        if SlideFormat(data) == .png, let maxPixels {
+            view.image = SlideFormat.bitmap(ofPNG: data, maxPixels: maxPixels).map { NSImage(cgImage: $0, size: .zero) }
+        } else {
+            view.image = NSImage(data: data)
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }

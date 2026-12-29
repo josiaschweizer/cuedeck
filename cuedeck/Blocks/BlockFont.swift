@@ -26,7 +26,9 @@ enum BlockFont {
     }
 
     /// Weight names as stored in `style.weight`, lightest first, matching the bundled Geist faces.
-    static let weights = ["thin", "extralight", "light", "regular", "medium", "semibold", "bold", "extrabold", "black"]
+    nonisolated static let weights = [
+        "thin", "extralight", "light", "regular", "medium", "semibold", "bold", "extrabold", "black",
+    ]
 
     static func face(_ name: String?) -> String {
         switch name?.lowercased() {

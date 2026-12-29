@@ -168,7 +168,7 @@ function EmptyDeck({ canEdit }: { canEdit: boolean }) {
     return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3">
             <h2 className="text-base font-semibold">Noch keine Folien</h2>
-            <p>SVG-Dateien oder einen Ordner importieren oder hierher ziehen.</p>
+            <p>SVG- oder PNG-Dateien oder einen Ordner importieren oder hierher ziehen.</p>
             <div className="flex gap-2">
                 <Button variant="primary" onClick={() => pickSlides(false)}>
                     Dateien wählen …

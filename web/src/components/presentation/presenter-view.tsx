@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { SlideStage } from "@/components/stage/slide-stage";
+import { NotesText } from "./notes-text";
 import { Button } from "@/components/ui/button";
 import { displayKey, type GlobalAction, type PresentationAction } from "@/lib/keys";
 import type { Slide } from "@/lib/project";
@@ -10,13 +11,13 @@ import { useTicking } from "@/lib/use-ticking";
 import { useDeck } from "@/state/deck-store";
 import { useKeyBindings } from "@/state/key-bindings-store";
 
-type SVGBytes = Uint8Array<ArrayBuffer>;
+type PictureBytes = Uint8Array<ArrayBuffer>;
 
 interface PresenterViewProps {
     slide: Slide;
-    bytes: SVGBytes | undefined;
+    bytes: PictureBytes | undefined;
     nextSlide: Slide | undefined;
-    nextBytes: SVGBytes | undefined;
+    nextBytes: PictureBytes | undefined;
     /** "12 / 33" */
     position: string;
     digits: string;
@@ -94,7 +95,7 @@ export function PresenterView(props: PresenterViewProps) {
                     className={`h-[24vh] overflow-y-auto rounded-lg bg-white/7 p-3 text-xl leading-normal whitespace-pre-wrap
                         ${slide.notes ? "" : "text-muted"}`}
                 >
-                    {slide.notes || "Keine Notizen zu dieser Folie."}
+                    {slide.notes ? <NotesText text={slide.notes} /> : "Keine Notizen zu dieser Folie."}
                 </div>
             </section>
             {props.notice && <p className="text-danger">{props.notice}</p>}

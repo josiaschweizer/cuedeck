@@ -26,7 +26,8 @@ nonisolated enum ZipArchive {
         for (name, raw) in entries.sorted(by: { $0.key < $1.key }) {
             let crc = CRC32.checksum(raw)
             var method: UInt16 = 8
-            var payload = deflate(raw) ?? raw
+            // PNG is compressed already; trying again would only slow down saving.
+            var payload = name.hasSuffix(".png") ? raw : deflate(raw) ?? raw
             if payload.count >= raw.count {
                 payload = raw
                 method = 0

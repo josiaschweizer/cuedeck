@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { emptyProject, readProject, type Project, type Slide } from "@/lib/project";
+import { pictureMimeType } from "@/lib/deck-file";
 import type { Entries } from "@/lib/zip";
 import { changesBetween, freePath, type DeckChanges, type DeckContent } from "./deck-changes";
 import { requireSupabase } from "./supabase";
 
-type SVGBytes = Uint8Array<ArrayBuffer>;
+type PictureBytes = Uint8Array<ArrayBuffer>;
 export type Role = "owner" | "edit" | "view";
 export type LinkRole = Exclude<Role, "owner">;
 
@@ -30,6 +31,7 @@ export interface Member {
 }
 
 const bucket = "slides";
+/** Always .svg, also for a PNG: rows and access rules only know the hash. */
 const pathOf = (deckID: string, hash: string) => `${deckID}/${hash}.svg`;
 
 async function currentUserID(client: SupabaseClient): Promise<string | undefined> {
@@ -39,10 +41,10 @@ async function currentUserID(client: SupabaseClient): Promise<string | undefined
 
 // MARK: - Pictures
 
-const hashes = new WeakMap<SVGBytes, Promise<string>>();
+const hashes = new WeakMap<PictureBytes, Promise<string>>();
 
 /** SHA-256 as hex; pictures are stored by content, so an unchanged one is never uploaded again. */
-function hashOf(bytes: SVGBytes): Promise<string> {
+function hashOf(bytes: PictureBytes): Promise<string> {
     let hash = hashes.get(bytes);
     if (!hash) {
         hash = crypto.subtle
@@ -64,10 +66,10 @@ async function inParallel<T>(items: T[], work: (item: T) => Promise<void>) {
     await Promise.all(Array.from({ length: 6 }, worker));
 }
 
-async function upload(client: SupabaseClient, deckID: string, bytes: SVGBytes): Promise<string> {
+async function upload(client: SupabaseClient, deckID: string, bytes: PictureBytes): Promise<string> {
     const hash = await hashOf(bytes);
     // For a blob, Supabase takes the type from the blob itself and ignores the `contentType` option.
-    const picture = new Blob([bytes], { type: "image/svg+xml" });
+    const picture = new Blob([bytes], { type: pictureMimeType(bytes) });
     const { error } = await client.storage
         .from(bucket)
         .upload(pathOf(deckID, hash), picture, { cacheControl: "31536000" });
@@ -80,7 +82,7 @@ async function upload(client: SupabaseClient, deckID: string, bytes: SVGBytes): 
 const pictureCache = "cuedeck-slides";
 
 /** Downloads a picture once per browser; the name contains the hash, so a cached copy is never outdated. */
-async function downloadPicture(client: SupabaseClient, deckID: string, hash: string): Promise<SVGBytes> {
+async function downloadPicture(client: SupabaseClient, deckID: string, hash: string): Promise<PictureBytes> {
     const cache = await caches.open(pictureCache).catch(() => null);
     const address = `/slides/${pathOf(deckID, hash)}`;
     const cached = await cache?.match(address);
@@ -166,7 +168,7 @@ export async function loadDeck(
     if (!deck) return null;
 
     const rows = [...deck.deck_slides].sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1));
-    const pictures = new Map<string, SVGBytes>();
+    const pictures = new Map<string, PictureBytes>();
     for (const bytes of Object.values(known)) pictures.set(await hashOf(bytes), bytes);
     const missing = [...new Set(rows.map(({ svg_hash }) => svg_hash as string))].filter((hash) => !pictures.has(hash));
     await inParallel(missing, async (hash) => {

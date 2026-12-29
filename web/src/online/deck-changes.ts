@@ -1,7 +1,7 @@
 import type { Project, Slide } from "@/lib/project";
 import type { Entries } from "@/lib/zip";
 
-type SVGBytes = Uint8Array<ArrayBuffer>;
+type PictureBytes = Uint8Array<ArrayBuffer>;
 
 /** What is shared online. Timer results are not: several people rehearse, each with their own times. */
 export interface DeckContent {
@@ -14,7 +14,7 @@ export interface DeckContent {
 export interface SlideChange {
     slide: Slide;
     position: number;
-    bytes: SVGBytes | undefined;
+    bytes: PictureBytes | undefined;
 }
 
 export interface DeckChanges {
@@ -117,7 +117,7 @@ export function mergeRemote(mine: DeckContent, base: DeckContent, remote: DeckCo
     const assets: Entries = { ...mine.assets };
     for (const { file } of [...mine.project.slides, ...base.project.slides]) delete assets[file];
     const slides: Slide[] = [];
-    const add = (slide: Slide, bytes: SVGBytes | undefined) => {
+    const add = (slide: Slide, bytes: PictureBytes | undefined) => {
         const file = freePath(slide.file, assets);
         if (bytes) assets[file] = bytes;
         slides.push(file === slide.file ? slide : { ...slide, file });

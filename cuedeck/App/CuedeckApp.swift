@@ -1,6 +1,14 @@
 import SwiftUI
 
 @main
+enum Main {
+    static func main() {
+        // Claude and ChatGPT start the same program a second time, without windows (see `AssistantBridge`).
+        if CommandLine.arguments.contains(AssistantBridge.argument) { AssistantBridge().run() }
+        CuedeckApp.main()
+    }
+}
+
 struct CuedeckApp: App {
     @NSApplicationDelegateAdaptor private var startWindow: StartWindow
 
@@ -80,6 +88,8 @@ struct PresentationCommands: Commands {
                 .disabled(documentActions?.importBlocks == nil)
             Button("Ergebnisse zurücksetzen …") { documentActions?.resetResults() }
                 .disabled(documentActions == nil)
+            Divider()
+            Button("Sicherungen vor KI-Änderungen zeigen") { DeckBackups.showInFinder() }
         }
     }
 }

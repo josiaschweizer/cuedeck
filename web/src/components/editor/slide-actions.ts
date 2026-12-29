@@ -8,17 +8,17 @@ import { goTo } from "@/state/editor-store";
 export async function addSlideFiles(files: File[]) {
     if (files.length === 0) return;
     const first = await importSlides(files);
-    if (first === null) throw new Error("Keine SVG-Dateien gefunden.");
+    if (first === null) throw new Error("Keine SVG- oder PNG-Dateien gefunden.");
     goTo(first);
     report("");
 }
 
 export const pickSlides = (folder: boolean) =>
-    attempt(async () => addSlideFiles(await pickFiles({ accept: ".svg", multiple: true, folder })));
+    attempt(async () => addSlideFiles(await pickFiles({ accept: ".svg,.png", multiple: true, folder })));
 
 export const pickReplacement = (index: number) =>
     attempt(async () => {
-        const [file] = await pickFiles({ accept: ".svg" });
+        const [file] = await pickFiles({ accept: ".svg,.png" });
         if (!file) return;
         await replaceSlide(index, file);
         goTo(index);

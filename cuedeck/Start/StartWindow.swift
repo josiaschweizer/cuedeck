@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Shows the start window when no presentation is open, instead of the system's open panel.
+/// Shows the start window when no presentation is open, instead of the system's open panel. As the app's only
+/// delegate it also starts what runs for the whole app.
 final class StartWindow: NSObject, NSApplicationDelegate {
     static let id = "start"
     /// Set by the first window, because only views can open SwiftUI windows.
@@ -13,6 +14,8 @@ final class StartWindow: NSObject, NSApplicationDelegate {
             if NSDocumentController.shared.documents.isEmpty { open?() }
         }
     }
+
+    func applicationDidFinishLaunching(_ notification: Notification) { AssistantServer.start() }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 

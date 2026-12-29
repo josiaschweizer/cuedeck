@@ -16,4 +16,12 @@ export async function writeDeck(project: Project, assets: Entries): Promise<Blob
     return new Blob([await writeZip({ ...assets, [projectEntry]: json })], { type: deckMimeType });
 }
 
-export const isSVG = (bytes: Uint8Array) => new TextDecoder().decode(bytes.subarray(0, 4096)).includes("<svg");
+const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** The format of a slide picture, recognized by its content; null for anything that cannot be a slide. */
+export function pictureFormat(bytes: Uint8Array): "svg" | "png" | null {
+    if (pngSignature.every((byte, i) => bytes[i] === byte)) return "png";
+    return new TextDecoder().decode(bytes.subarray(0, 4096)).includes("<svg") ? "svg" : null;
+}
+
+export const pictureMimeType = (bytes: Uint8Array) => (pictureFormat(bytes) === "png" ? "image/png" : "image/svg+xml");

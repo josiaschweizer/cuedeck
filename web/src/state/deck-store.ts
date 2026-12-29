@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { deckMimeType, isSVG, readDeck, writeDeck } from "@/lib/deck-file";
+import { deckMimeType, pictureFormat, readDeck, writeDeck } from "@/lib/deck-file";
 import { download, errorMessage, isAbort } from "@/lib/browser";
 import { newID } from "@/lib/id";
 import { emptyProject, naturalCompare, type Project, type Results } from "@/lib/project";
@@ -392,21 +392,20 @@ function scheduleFileSave() {
 
 const bytesOf = async (file: File) => new Uint8Array(await file.arrayBuffer());
 
-/** Appends SVG files ordered by name; returns the index of the first new slide, or null without any SVG. */
+/** Appends SVG and PNG files ordered by name; returns the index of the first new slide, or null without any. */
 export async function importSlides(files: File[]): Promise<number | null> {
     const found: { name: string; bytes: Uint8Array<ArrayBuffer> }[] = [];
     for (const file of files) {
-        if (!/\.svg$/i.test(file.name)) continue;
+        if (!/\.(svg|png)$/i.test(file.name)) continue;
         const bytes = await bytesOf(file);
-        if (isSVG(bytes)) found.push({ name: file.name, bytes });
+        if (pictureFormat(bytes)) found.push({ name: file.name, bytes });
     }
     if (found.length === 0) return null;
     found.sort((a, b) => naturalCompare(a.name, b.name));
     const first = get().project.slides.length;
     edit((project, assets) => {
         for (const { name, bytes } of found) {
-            let path = `slides/${name}`;
-            for (let suffix = 2; assets[path]; suffix++) path = `slides/${suffix}-${name}`;
+            const path = freeSlidePath(name, assets);
             assets[path] = bytes;
             project.slides.push({ id: newID(), file: path, notes: "", hidden: false, blocks: [] });
         }
@@ -414,12 +413,25 @@ export async function importSlides(files: File[]): Promise<number | null> {
     return first;
 }
 
+function freeSlidePath(name: string, assets: Entries): string {
+    let path = `slides/${name}`;
+    for (let suffix = 2; assets[path]; suffix++) path = `slides/${suffix}-${name}`;
+    return path;
+}
+
 /** Swaps only the picture; notes, hidden flag and blocks belong to the slide and stay. */
 export async function replaceSlide(index: number, file: File) {
     const bytes = await bytesOf(file);
-    if (!isSVG(bytes)) throw new Error(`«${file.name}» ist keine SVG-Datei.`);
+    const format = pictureFormat(bytes);
+    if (!format) throw new Error(`«${file.name}» ist keine SVG- oder PNG-Datei.`);
     edit((project, assets) => {
-        assets[project.slides[index].file] = bytes;
+        const slide = project.slides[index];
+        if (!slide.file.toLowerCase().endsWith(`.${format}`)) {
+            delete assets[slide.file];
+            const base = slide.file.replace(/^slides\//, "").replace(/\.[^.]*$/, "");
+            slide.file = freeSlidePath(`${base}.${format}`, assets);
+        }
+        assets[slide.file] = bytes;
     });
     report(`Folie ${index + 1} durch «${file.name}» ersetzt.`);
 }

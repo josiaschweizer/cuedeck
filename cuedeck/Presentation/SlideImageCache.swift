@@ -5,7 +5,7 @@ import WebKit
 private let log = Logger(subsystem: "ch.josia.cuedeck", category: "SlideImageCache")
 
 /// The projector and presenter view show finished bitmaps instead of live-rendered SVGs: one hidden WKWebView
-/// renders each slide once at projector resolution (≈ 100–200 ms), after which a slide change is only a
+/// renders each SVG slide once at projector resolution (≈ 100–200 ms), after which a slide change is only a
 /// Core Animation cross-fade. The most recently used slides are cached; neighbors are rendered ahead.
 final class SlideImageCache {
     private var slides: [Data?]
@@ -44,7 +44,12 @@ final class SlideImageCache {
             await previous?.value
             guard requestGeneration == self.generation else { return nil }
             let start = CFAbsoluteTimeGetCurrent()
-            let image = await snapshotter.render(data, pixelWidth: width)
+            let image =
+                if SlideFormat(data) == .png {
+                    await Task.detached { SlideFormat.bitmap(ofPNG: data, maxPixels: width) }.value
+                } else {
+                    await snapshotter.render(data, pixelWidth: width)
+                }
             log.debug("Rendered slide \(index + 1) in \(Int((CFAbsoluteTimeGetCurrent() - start) * 1000)) ms")
             return image
         }
