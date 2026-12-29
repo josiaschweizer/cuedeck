@@ -34,7 +34,7 @@ More documents:
 - Replace a slide: right-click a slide in the list or menu **Präsentation › Folie ersetzen …**, pick one PNG or SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
 - Present with ⌘↩ (toolbar or menu "Präsentation"), starting at the current slide.
 - Projector: borderless full screen on the second screen (otherwise the main screen), black, fitted to 16:9, cursor hidden, cross-fade (default 300 ms from `settings.fadeMs`).
-- Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens. Bold and italic text in notes (Markdown, as Figma writes it) is shown as such.
+- Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens. Bold and italic text in notes (Markdown, as Figma writes it) is shown as such. The web editor shows it too: a click on the notes edits the text, ⌘B and ⌘I (Ctrl elsewhere) format the selection. The line between slide and notes can be dragged; the browser remembers the height.
 - Connecting or disconnecting a screen rearranges the windows automatically.
 - Hide a slide: toolbar button (eye), right-click in the slide list or **Präsentation › Folie ausblenden**. Hidden slides are dimmed with an eye icon in the list and skipped while presenting (a direct jump with number + ↩ still reaches them).
 - Prototype lab (menu Window › Prototyp-Labor, ⇧⌘L): iPhone via USB, window capture (AirPlay), SVG comparison native vs. WebKit.
