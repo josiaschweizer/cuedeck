@@ -26,6 +26,7 @@ struct DocumentView: View {
     @State private var isUploading = false
     @State private var selectedBlockID: String?
     @State private var showsInspector = true
+    @State private var columnHeight: CGFloat = 0
     @State private var inspectorTab = InspectorView.Tab.block
     @FocusState private var canvasFocused: Bool
 
@@ -118,8 +119,7 @@ struct DocumentView: View {
                 .onKeyPress(phases: [.down, .repeat], action: handleCanvasKey)
                 .onTapGesture { canvasFocused = true }
 
-                Divider()
-                notesEditor
+                notesPane
                 Divider()
                 HStack {
                     Text(slides.isEmpty ? "Keine Folien" : "Folie \(index + 1) von \(slides.count)")
@@ -137,6 +137,11 @@ struct DocumentView: View {
                 .font(.callout)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                columnHeight = $0
             }
             // Separate view from the slide importer: two fileImporters on one view do not both work.
             .fileImporter(isPresented: $importingBlocks, allowedContentTypes: [.json]) { result in
@@ -393,31 +398,11 @@ struct DocumentView: View {
         }
     }
 
-    /// Speaker notes for the current slide. A separate text field, so arrow keys do not change slides here.
-    private var notesEditor: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Notizen").font(.caption).foregroundStyle(.secondary)
-            TextEditor(
-                text: Binding(
-                    get: { currentSlide?.notes ?? "" },
-                    set: { if slides.indices.contains(index) { document.project.slides[index].notes = $0 } }
-                )
-            )
-            .font(.body)
-            .scrollContentBackground(.hidden)
-            .overlay(alignment: .topLeading) {
-                if currentSlide?.notes.isEmpty ?? true {
-                    Text("Sprechernotizen zu dieser Folie …")
-                        .foregroundStyle(.tertiary)
-                        .padding(.leading, 5)
-                        .allowsHitTesting(false)
-                }
-            }
-            .disabled(currentSlide == nil || !canEdit)
+    private var notesPane: some View {
+        NotesPane(slide: currentSlide, isEditable: canEdit, availableHeight: columnHeight) { slideID, notes in
+            guard let target = slides.firstIndex(where: { $0.id == slideID }) else { return }
+            document.project.slides[target].notes = notes
         }
-        .frame(height: 110)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
         // Yet another view, because only one fileImporter per view works.
         .fileImporter(
             isPresented: Binding(get: { replacingSlide != nil }, set: { if !$0 { replacingSlide = nil } }),

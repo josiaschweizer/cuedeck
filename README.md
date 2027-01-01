@@ -34,7 +34,7 @@ More documents:
 - Replace a slide: right-click a slide in the list or menu **Präsentation › Folie ersetzen …**, pick one PNG or SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
 - Present with ⌘↩ (toolbar or menu "Präsentation"), starting at the current slide.
 - Projector: borderless full screen on the second screen (otherwise the main screen), black, fitted to 16:9, cursor hidden, cross-fade (default 300 ms from `settings.fadeMs`).
-- Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens. Bold and italic text in notes (Markdown, as Figma writes it) is shown as such. The web editor shows it too: a click on the notes edits the text, ⌘B and ⌘I (Ctrl elsewhere) format the selection. The line between slide and notes can be dragged; the browser remembers the height.
+- Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens. Bold and italic text in notes (Markdown, as Figma writes it) is shown as such. Both editors show it too: a click on the notes edits the text, ⌘B and ⌘I (Ctrl in the browser on other systems) format the selection. The line between slide and notes can be dragged, a double click resets it; the Mac app and the browser each remember the height.
 - Connecting or disconnecting a screen rearranges the windows automatically.
 - Hide a slide: toolbar button (eye), right-click in the slide list or **Präsentation › Folie ausblenden**. Hidden slides are dimmed with an eye icon in the list and skipped while presenting (a direct jump with number + ↩ still reaches them).
 - Prototype lab (menu Window › Prototyp-Labor, ⇧⌘L): iPhone via USB, window capture (AirPlay), SVG comparison native vs. WebKit.
@@ -118,6 +118,7 @@ In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while th
 | 12-28 | PNG slides | Slides can be PNG as well as SVG, recognized by content, not by name. A PNG shows exactly what Figma shows and needs no WebKit rendering. The path in the online storage keeps the ending `.svg`, because older files and access rules use it. |
 | 12-28 | Slides and Figma | Each slide can store its Figma node id (`figmaId`), so a new export finds its slide again after slides were added or moved. Blocks from Figma have ids starting with `figma-`; Figma decides their position and looks, Cuedeck everything else. |
 | 12-28 | Unsaved online changes in the web version | Kept in the browser as a small draft (only changed slides) and merged when the deck is opened again. A failed save followed by a reload lost everything before. |
+| 01-01 | Notes field on the Mac | An `NSTextView` instead of `TextEditor`: the Markdown characters stay in the text and are only hidden while the field is not edited, so a click lands in the right place. It writes to the document after a short pause in typing (and before shortcuts, menus, clicks and on leaving the field), because every write is one undo step. |
 
 ## Code structure
 
@@ -131,6 +132,7 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `CuedeckDocument.swift` – `FileDocument` for `.cuedeck`: reads and writes the ZIP archive (`project.json` plus `slides/`), defines `UTType.cuedeck`.
 - `ProjectModel.swift` – data model of `project.json` (settings, slides with notes/hidden/blocks, timers, timer groups, source slots, results); tolerant of missing fields.
 - `ProjectModel+Editing.swift`, `ProjectModel+Titles.swift` – adding groups, timers and slots with readable ids; labels for the UI.
+- `NotesMarkup.swift` – finds bold and italic parts in the notes and sets or removes them; same rules as the web version.
 - `KeyList.swift` – one or several key names, read from a string or an array.
 - `BlockFrame.swift` – a block's position and size in percent.
 - `ResultsJournal.swift` – crash-safe copy of the timer results per project in Application Support.
@@ -166,6 +168,7 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `BlockPalette.swift` – block types from the registry, click or drag.
 - `SlideEditing.swift`, `ProjectEditor.swift` – add, move, nudge, duplicate, delete, hide slide; every change through the document binding with an undo name.
 - `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `DeviceSlotsView.swift` – the inspector and its three tabs.
+- `NotesPane.swift`, `NotesTextView.swift` – notes below the slide with the draggable line, and the text field with bold and italic text.
 - `CommitTextField.swift`, `DeferredColorPicker.swift` – inputs that write once instead of per keystroke or per color step.
 
 **Settings/**

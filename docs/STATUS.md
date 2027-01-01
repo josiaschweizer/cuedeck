@@ -22,6 +22,7 @@ start without questions. Details live in the documents linked at the end.
 - Phase 4 is done (clean build, **test by Josia pending**, steps in the README under "Testing phase 4"):
   - Block editor: palette from the registry (click or drag), select, move, resize, snapping (⌥ off), arrow keys,
     ⌘D, ⌫, undo/redo. Code in `cuedeck/Editor/`.
+  - Notes below the slide: bold and italic text, ⌘B / ⌘I, height can be dragged (same as in the web editor).
   - Inspector with tabs Baustein / Timer / Quellen: block geometry in slide pixels, per-type properties and text
     style; groups, timers, source slots and their keys.
   - Settings window (⌘,) with "Taste drücken", several keys per action, conflict warnings, `settings.json`
