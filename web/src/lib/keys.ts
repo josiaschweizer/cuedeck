@@ -1,6 +1,6 @@
 import { groupTitle, keyField, keyList, slotTitle, timerTitle, type KeyField, type Project } from "./project";
 
-// Key names are the ones the Mac app stores in project.json and settings.json (PresentationKey.swift).
+// Key names are the ones the Mac app stores in presentations and settings.json (PresentationKey.swift).
 
 const namesByEventKey: Record<string, string> = {
     " ": "space",

@@ -44,7 +44,7 @@ const weightTitles: Record<string, string> = {
     black: "Black",
 };
 
-/** Undefined fields disappear from project.json. */
+/** Undefined fields disappear from the file. */
 const setFields = (id: string, fields: Partial<Block>) => updateBlock(id, (block) => Object.assign(block, fields));
 
 /** The selected block's properties, or the list of blocks without a selection. */

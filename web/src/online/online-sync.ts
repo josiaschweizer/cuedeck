@@ -136,7 +136,7 @@ async function push(active: Session) {
     const changes = changesBetween(active.base, content);
     if (hasChanges(changes)) {
         setSyncState(active, "saving");
-        const revision = await saveChanges(active.client, active.deckID, changes);
+        const revision = await saveChanges(active.client, active.deckID, changes, content.assets);
         active.base = content;
         await keepDraft(active);
         // Otherwise somebody else saved in between, and their changes still have to be loaded.

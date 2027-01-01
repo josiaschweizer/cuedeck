@@ -138,10 +138,13 @@ struct AssistantTools {
                 var number: Int
                 var id: String
                 var figmaId: String?
-                var picture: String
+                var picture: String?
+                var background: SlideBackground?
                 var hidden: Bool
                 var notes: String?
                 var blocks: [Block]
+                var animations: [SlideAnimation]?
+                var transition: SlideTransition?
             }
             var presentation: String
             var title: String
@@ -159,8 +162,10 @@ struct AssistantTools {
         let slides = indices.map { index in
             let slide = project.slides[index]
             return Content.SlideInfo(
-                number: index + 1, id: slide.id, figmaId: slide.figmaId, picture: slide.file, hidden: slide.hidden,
-                notes: arguments.notes == false ? nil : slide.notes, blocks: slide.blocks)
+                number: index + 1, id: slide.id, figmaId: slide.figmaId, picture: slide.picture,
+                background: slide.background, hidden: slide.hidden,
+                notes: arguments.notes == false ? nil : slide.notes, blocks: slide.blocks,
+                animations: slide.animations.isEmpty ? nil : slide.animations, transition: slide.transition)
         }
         return try json(
             Content(
@@ -309,7 +314,6 @@ struct AssistantTools {
                 throw AssistantError(
                     "\"order\" must name every remaining slide once. Missing: \(missing.joined(separator: ", ")).")
             }
-            for index in removed { document.assets[slides[index].file] = nil }
             document.project.slides = order.map { slides[$0] }
             return order.count
         }
@@ -384,7 +388,9 @@ struct AssistantTools {
             .first { $0.deletingPathExtension().lastPathComponent == arguments.backup }
         guard let backup else { throw AssistantError("There is no backup \"\(arguments.backup)\".") }
         let restored = try await Task.detached { try CuedeckDocument(archive: Data(contentsOf: backup)) }.value
-        try await edit(deck, "Sicherung wiederhergestellt", alwaysBackUp: true) { $0 = restored }
+        try await edit(deck, "Sicherung wiederhergestellt", alwaysBackUp: true) {
+            $0 = $0.replaced(by: DeckPackage.Deck(project: restored.project, assets: restored.assets))
+        }
         return .text("Restored \(arguments.backup).")
     }
 
@@ -443,8 +449,7 @@ struct AssistantTools {
         deck.document.wrappedValue = updated
         deck.undoManager?.setActionName(actionName)
         deck.report("\(client): \(actionName)")
-        // AppKit saves late while the user is in the AI app, but the AI may look at the file next.
-        DocumentAutosave.request(for: deck.fileURL)
+        DocumentSaving.documentChanged(updated)
         return result
     }
 

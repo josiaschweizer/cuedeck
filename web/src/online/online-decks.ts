@@ -1,11 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { emptyProject, readProject, type Project, type Slide } from "@/lib/project";
-import { pictureMimeType } from "@/lib/deck-file";
+import { hashInPath, hashOf, isMediaPath, mediaIn, mimeTypeOf, pathFor, type MediaBytes } from "@/lib/media";
+import {
+    damagedSlideNumbers,
+    emptyProject,
+    readProject,
+    restored,
+    type Project,
+    type Slide,
+} from "@/lib/project";
 import type { Entries } from "@/lib/zip";
-import { changesBetween, freePath, type DeckChanges, type DeckContent } from "./deck-changes";
+import { changesBetween, type DeckChanges, type DeckContent } from "./deck-changes";
 import { requireSupabase } from "./supabase";
 
-type PictureBytes = Uint8Array<ArrayBuffer>;
 export type Role = "owner" | "edit" | "view";
 export type LinkRole = Exclude<Role, "owner">;
 
@@ -14,8 +20,8 @@ export interface OnlineDeckInfo {
     name: string;
     updatedAt: string;
     slideCount: number;
-    /** Hash of the first slide's picture. */
-    cover: string | undefined;
+    /** The first slide: the hash of its picture, or its background color without one. */
+    cover: { hash: string | null; background: string | undefined } | undefined;
     role: Role;
 }
 
@@ -31,7 +37,7 @@ export interface Member {
 }
 
 const bucket = "slides";
-/** Always .svg, also for a PNG: rows and access rules only know the hash. */
+/** Always .svg, whatever the file is: rows and access rules only know the hash. */
 const pathOf = (deckID: string, hash: string) => `${deckID}/${hash}.svg`;
 
 async function currentUserID(client: SupabaseClient): Promise<string | undefined> {
@@ -39,23 +45,7 @@ async function currentUserID(client: SupabaseClient): Promise<string | undefined
     return data.session?.user.id;
 }
 
-// MARK: - Pictures
-
-const hashes = new WeakMap<PictureBytes, Promise<string>>();
-
-/** SHA-256 as hex; pictures are stored by content, so an unchanged one is never uploaded again. */
-function hashOf(bytes: PictureBytes): Promise<string> {
-    let hash = hashes.get(bytes);
-    if (!hash) {
-        hash = crypto.subtle
-            .digest("SHA-256", bytes)
-            .then((digest) =>
-                new Uint8Array(digest).reduce((hex, byte) => hex + byte.toString(16).padStart(2, "0"), ""),
-            );
-        hashes.set(bytes, hash);
-    }
-    return hash;
-}
+// MARK: - Media
 
 /** Runs a few transfers at once; a deck has dozens of pictures. */
 async function inParallel<T>(items: T[], work: (item: T) => Promise<void>) {
@@ -66,23 +56,21 @@ async function inParallel<T>(items: T[], work: (item: T) => Promise<void>) {
     await Promise.all(Array.from({ length: 6 }, worker));
 }
 
-async function upload(client: SupabaseClient, deckID: string, bytes: PictureBytes): Promise<string> {
-    const hash = await hashOf(bytes);
+async function upload(client: SupabaseClient, deckID: string, hash: string, bytes: MediaBytes) {
     // For a blob, Supabase takes the type from the blob itself and ignores the `contentType` option.
-    const picture = new Blob([bytes], { type: pictureMimeType(bytes) });
+    const file = new Blob([bytes], { type: mimeTypeOf(bytes) });
     const { error } = await client.storage
         .from(bucket)
-        .upload(pathOf(deckID, hash), picture, { cacheControl: "31536000" });
+        .upload(pathOf(deckID, hash), file, { cacheControl: "31536000" });
     // The same content is already there.
     const exists = error && "statusCode" in error && String(error.statusCode) === "409";
     if (error && !exists) throw error;
-    return hash;
 }
 
 const pictureCache = "cuedeck-slides";
 
-/** Downloads a picture once per browser; the name contains the hash, so a cached copy is never outdated. */
-async function downloadPicture(client: SupabaseClient, deckID: string, hash: string): Promise<PictureBytes> {
+/** Downloads a file once per browser; the name contains the hash, so a cached copy is never outdated. */
+async function downloadMedia(client: SupabaseClient, deckID: string, hash: string): Promise<MediaBytes> {
     const cache = await caches.open(pictureCache).catch(() => null);
     const address = `/slides/${pathOf(deckID, hash)}`;
     const cached = await cache?.match(address);
@@ -93,7 +81,7 @@ async function downloadPicture(client: SupabaseClient, deckID: string, hash: str
     return new Uint8Array(await data.arrayBuffer());
 }
 
-export const loadCover = (deckID: string, hash: string) => downloadPicture(requireSupabase(), deckID, hash);
+export const loadCover = (deckID: string, hash: string) => downloadMedia(requireSupabase(), deckID, hash);
 
 /** Removes the pictures of all online decks from this browser. */
 export const forgetPictures = () => caches.delete(pictureCache).catch(() => false);
@@ -107,7 +95,7 @@ export async function listDecks(): Promise<OnlineDeckInfo[]> {
     if (!userID) return [];
     const { data, error } = await client
         .from("decks")
-        .select("id, name, updated_at, owner_id, deck_slides(count), cover:deck_slides(svg_hash), deck_members(user_id, role)")
+        .select("id, name, updated_at, owner_id, deck_slides(count), cover:deck_slides(svg_hash, background:data->background), deck_members(user_id, role)")
         .order("updated_at", { ascending: false })
         .order("position", { referencedTable: "cover" })
         .limit(1, { referencedTable: "cover" })
@@ -118,7 +106,7 @@ export async function listDecks(): Promise<OnlineDeckInfo[]> {
                 updated_at: string;
                 owner_id: string;
                 deck_slides: { count: number }[];
-                cover: { svg_hash: string }[];
+                cover: { svg_hash: string | null; background: { color?: string } | null }[];
                 deck_members: { user_id: string; role: LinkRole }[];
             }[],
             { merge: false }
@@ -129,7 +117,10 @@ export async function listDecks(): Promise<OnlineDeckInfo[]> {
         name: deck.name,
         updatedAt: deck.updated_at,
         slideCount: deck.deck_slides[0]?.count ?? 0,
-        cover: deck.cover[0]?.svg_hash,
+        cover: deck.cover[0] && {
+            hash: deck.cover[0].svg_hash,
+            background: deck.cover[0].background?.color,
+        },
         role:
             deck.owner_id === userID
                 ? "owner"
@@ -152,7 +143,7 @@ export async function roleIn(client: SupabaseClient, deckID: string): Promise<Ro
     return member?.role === "edit" ? "edit" : "view";
 }
 
-/** Loads a deck, or null when it is gone or not shared. Pictures already in `known` are not loaded again. */
+/** Loads a deck, or null when it is gone or not shared. Media already in `known` are not loaded again. */
 export async function loadDeck(
     client: SupabaseClient,
     deckID: string,
@@ -168,46 +159,89 @@ export async function loadDeck(
     if (!deck) return null;
 
     const rows = [...deck.deck_slides].sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1));
-    const pictures = new Map<string, PictureBytes>();
-    for (const bytes of Object.values(known)) pictures.set(await hashOf(bytes), bytes);
-    const missing = [...new Set(rows.map(({ svg_hash }) => svg_hash as string))].filter((hash) => !pictures.has(hash));
+    const shared = Object.fromEntries(Object.entries(deck.project).filter(([, value]) => value !== null));
+    // The picture follows from the hash; older rows name another path.
+    const slides = rows.map(({ id, data }) => ({ ...data, id, file: undefined, picture: undefined }));
+    const needed = new Map<string, string | undefined>();
+    for (const { svg_hash } of rows) if (svg_hash) needed.set(svg_hash, undefined);
+    for (const path of mediaIn([shared, slides])) needed.set(hashInPath(path) ?? "", path);
+
+    const loaded = new Map<string, MediaBytes>();
+    for (const [path, bytes] of Object.entries(known)) {
+        const hash = hashInPath(path);
+        if (hash) loaded.set(hash, bytes);
+    }
+    const missing = [...needed.keys()].filter((hash) => !loaded.has(hash));
     await inParallel(missing, async (hash) => {
-        const bytes = await downloadPicture(client, deckID, hash);
-        hashes.set(bytes, Promise.resolve(hash));
-        pictures.set(hash, bytes);
+        loaded.set(hash, await downloadMedia(client, deckID, hash));
     });
 
-    const project = readProject({ ...deck.project, projectId: deckID, slides: rows.map(({ data }) => data) });
     const assets: Entries = {};
-    project.slides.forEach((slide, position) => {
-        slide.id = rows[position].id;
-        slide.file = freePath(slide.file || `slides/${position + 1}.svg`, assets);
-        const bytes = pictures.get(rows[position].svg_hash);
-        if (bytes) assets[slide.file] = bytes;
-    });
+    for (const [hash, path] of needed) {
+        const bytes = loaded.get(hash);
+        if (path && bytes) assets[path] = bytes;
+    }
+    const project = readProject({ ...shared, projectId: deckID, slides });
+    for (const [position, { svg_hash }] of rows.entries()) {
+        const bytes = svg_hash && loaded.get(svg_hash);
+        if (!bytes) continue;
+        const path = await pathFor(bytes);
+        assets[path] = bytes;
+        project.slides[position].picture = path;
+    }
     return { content: { name: deck.name, project, assets }, revision: deck.revision };
 }
 
+/** A slide as older app versions read it too: they call the picture "file". */
+function rowOf(slide: Slide, position: number) {
+    const { picture, ...data } = restored(slide) as Slide;
+    return {
+        id: slide.id,
+        position,
+        data: { ...data, file: picture },
+        svg_hash: (picture && hashInPath(picture)) ?? null,
+    };
+}
+
 /** Saves changed parts and returns the new revision. */
-export async function saveChanges(client: SupabaseClient, deckID: string, changes: DeckChanges): Promise<number> {
-    const rows: { id: string; position: number; data: Slide; svg_hash: string }[] = [];
-    await inParallel(changes.slides, async ({ slide, position, bytes }) => {
-        if (!bytes) throw new Error(`Das Bild von Folie ${position + 1} fehlt.`);
-        rows.push({ id: slide.id, position, data: slide, svg_hash: await upload(client, deckID, bytes) });
+export async function saveChanges(
+    client: SupabaseClient,
+    deckID: string,
+    changes: DeckChanges,
+    assets: Entries,
+): Promise<number> {
+    for (const { slide, position } of changes.slides) {
+        const { picture } = slide;
+        if (picture && (!isMediaPath(picture) || (changes.newMedia.includes(picture) && !assets[picture]))) {
+            throw new Error(`Das Bild von Folie ${position + 1} fehlt.`);
+        }
+    }
+    await inParallel(changes.newMedia, async (path) => {
+        const bytes = assets[path];
+        if (!bytes) throw new Error("Ein Bild oder Video der Präsentation fehlt.");
+        await upload(client, deckID, await hashOf(bytes), bytes);
     });
     const { data, error } = await client.rpc("save_deck", {
         deck: deckID,
         new_name: changes.name ?? null,
-        new_project: changes.project,
-        changed_slides: rows,
+        new_project: restored(changes.project),
+        changed_slides: changes.slides.map(({ slide, position }) => rowOf(slide, position)),
         removed_slides: changes.removedSlides,
     });
+    // The database has not been prepared for slides without a picture (`supabase/migrations`).
+    if (error?.code === "23502") {
+        throw new Error("Folien ohne Bild lassen sich noch nicht online sichern. Der Datenbank fehlt eine Anpassung.");
+    }
     if (error) throw error;
     return data;
 }
 
 /** Puts a copy into the signed-in user's account and returns its id. */
 export async function createDeck(name: string, project: Project, assets: Entries): Promise<string> {
+    const damaged = damagedSlideNumbers(project);
+    if (damaged.length > 0) {
+        throw new Error(`Beschädigte Folien lassen sich nicht hochladen: ${damaged.join(", ")}.`);
+    }
     const client = requireSupabase();
     const id = crypto.randomUUID();
     const { error } = await client.from("decks").insert({ id, name });
@@ -215,7 +249,7 @@ export async function createDeck(name: string, project: Project, assets: Entries
     try {
         const nothing: DeckContent = { name, project: { ...emptyProject(), slides: [] }, assets: {} };
         const changes = changesBetween(nothing, { name, project, assets });
-        await saveChanges(client, id, changes);
+        await saveChanges(client, id, changes, assets);
     } catch (reason) {
         await removeDeck(id).catch(() => {});
         throw reason;

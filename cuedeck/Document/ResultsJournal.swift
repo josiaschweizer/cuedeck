@@ -5,7 +5,7 @@ nonisolated private let log = Logger(subsystem: "ch.josia.cuedeck", category: "R
 
 /// Crash-safe copy of the timer results, written synchronously on every stop.
 ///
-/// The document's own autosave runs at a moment AppKit chooses and rewrites the whole ZIP with all slides.
+/// The .cuedeck file is written only in quiet moments, and the working folder in the background.
 /// A tiny JSON file per project in Application Support is on disk within a millisecond. When a project
 /// opens and its journal has a higher revision than the file, the journal's results are taken over.
 nonisolated enum ResultsJournal {

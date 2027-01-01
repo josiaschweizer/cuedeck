@@ -44,32 +44,19 @@ nonisolated extension CuedeckDocument {
     /// Adds a slide at the end and returns its id.
     @discardableResult
     mutating func append(_ file: SlideFile) -> String {
-        let slide = Slide(id: UUID().uuidString, file: freePath(for: file.name))
-        assets[slide.file] = file.data
+        let slide = Slide(id: UUID().uuidString, picture: addMedia(file))
         project.slides.append(slide)
         return slide.id
     }
 
     /// Swaps only the picture; notes, hidden flag and blocks stay, because they belong to the slide, not the file.
     mutating func replacePicture(at index: Int, with file: SlideFile) {
-        let path = project.slides[index].file
-        if (path as NSString).pathExtension.lowercased() == file.format.rawValue {
-            assets[path] = file.data
-        } else {
-            assets[path] = nil
-            let base = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-            project.slides[index].file = freePath(for: "\(base).\(file.format.rawValue)")
-            assets[project.slides[index].file] = file.data
-        }
+        project.slides[index].picture = addMedia(file)
     }
 
-    private func freePath(for name: String) -> String {
-        var path = "slides/\(name)"
-        var suffix = 2
-        while assets[path] != nil {
-            path = "slides/\(suffix)-\(name)"
-            suffix += 1
-        }
+    private mutating func addMedia(_ file: SlideFile) -> String {
+        let path = MediaPath.path(for: file.data, ending: file.format.rawValue)
+        assets[path] = file.data
         return path
     }
 }

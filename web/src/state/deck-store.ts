@@ -1,8 +1,9 @@
 import { create } from "zustand";
-import { deckMimeType, pictureFormat, readDeck, writeDeck } from "@/lib/deck-file";
+import { deckMimeType, readDeck, writeDeck } from "@/lib/deck-file";
 import { download, errorMessage, isAbort } from "@/lib/browser";
 import { newID } from "@/lib/id";
-import { emptyProject, naturalCompare, type Project, type Results } from "@/lib/project";
+import { pathFor, pictureFormat, type MediaBytes } from "@/lib/media";
+import { damagedSlideNumbers, emptyProject, naturalCompare, type Project, type Results } from "@/lib/project";
 import type { Entries } from "@/lib/zip";
 import type { Role } from "@/online/online-decks";
 import type { DeckContent } from "@/online/deck-changes";
@@ -31,7 +32,7 @@ interface DeckState {
     name: string;
     /** Replaced on every edit, never mutated, so undo is a stack of references. */
     project: Project;
-    /** Archive entries except project.json. */
+    /** Media and files this app does not know, by path in the .cuedeck file. */
     assets: Entries;
     /** Kept outside `project`, so undo never changes a stopped time (same rule as on the Mac). */
     results: Results;
@@ -189,6 +190,10 @@ function open({ info, project, assets }: StoredDeck, handle: FileSystemFileHandl
         resultsRevision: isJournalNewer ? journal.revision : project.resultsRevision,
         isDirty: info.isDirty || isJournalNewer,
     });
+    const damaged = damagedSlideNumbers(project);
+    if (damaged.length > 0) {
+        report(`Beschädigte Folien: ${damaged.join(", ")}. Ihr Inhalt bleibt in der Datei erhalten.`, true);
+    }
 }
 
 /** Opens an online deck; `save` is called instead of writing to the repository. */
@@ -394,44 +399,32 @@ const bytesOf = async (file: File) => new Uint8Array(await file.arrayBuffer());
 
 /** Appends SVG and PNG files ordered by name; returns the index of the first new slide, or null without any. */
 export async function importSlides(files: File[]): Promise<number | null> {
-    const found: { name: string; bytes: Uint8Array<ArrayBuffer> }[] = [];
+    const found: { name: string; path: string; bytes: MediaBytes }[] = [];
     for (const file of files) {
         if (!/\.(svg|png)$/i.test(file.name)) continue;
         const bytes = await bytesOf(file);
-        if (pictureFormat(bytes)) found.push({ name: file.name, bytes });
+        if (pictureFormat(bytes)) found.push({ name: file.name, path: await pathFor(bytes), bytes });
     }
     if (found.length === 0) return null;
     found.sort((a, b) => naturalCompare(a.name, b.name));
     const first = get().project.slides.length;
     edit((project, assets) => {
-        for (const { name, bytes } of found) {
-            const path = freeSlidePath(name, assets);
-            assets[path] = bytes;
-            project.slides.push({ id: newID(), file: path, notes: "", hidden: false, blocks: [] });
+        for (const { path, bytes } of found) {
+            assets[path] ??= bytes;
+            project.slides.push({ id: newID(), picture: path, notes: "", hidden: false, blocks: [] });
         }
     });
     return first;
 }
 
-function freeSlidePath(name: string, assets: Entries): string {
-    let path = `slides/${name}`;
-    for (let suffix = 2; assets[path]; suffix++) path = `slides/${suffix}-${name}`;
-    return path;
-}
-
 /** Swaps only the picture; notes, hidden flag and blocks belong to the slide and stay. */
 export async function replaceSlide(index: number, file: File) {
     const bytes = await bytesOf(file);
-    const format = pictureFormat(bytes);
-    if (!format) throw new Error(`«${file.name}» ist keine SVG- oder PNG-Datei.`);
+    if (!pictureFormat(bytes)) throw new Error(`«${file.name}» ist keine SVG- oder PNG-Datei.`);
+    const path = await pathFor(bytes);
     edit((project, assets) => {
-        const slide = project.slides[index];
-        if (!slide.file.toLowerCase().endsWith(`.${format}`)) {
-            delete assets[slide.file];
-            const base = slide.file.replace(/^slides\//, "").replace(/\.[^.]*$/, "");
-            slide.file = freeSlidePath(`${base}.${format}`, assets);
-        }
-        assets[slide.file] = bytes;
+        assets[path] ??= bytes;
+        project.slides[index].picture = path;
     });
     report(`Folie ${index + 1} durch «${file.name}» ersetzt.`);
 }

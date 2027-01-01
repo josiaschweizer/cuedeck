@@ -46,16 +46,17 @@ nonisolated enum OnlineFiles {
         return try? JSONDecoder().decode(SyncRecord.self, from: data)
     }
 
-    static func write(_ record: SyncRecord, for deckID: UUID) throws {
+    /// Only for a new copy; later the working folder brings the record here together with the file (`WorkingCopy`).
+    private static func write(_ record: SyncRecord, for deckID: UUID) throws {
         try JSONEncoder().encode(record).write(to: recordURL(deckID), options: .atomic)
     }
 
     static func create(
-        _ deckID: UUID, content: OnlineContent, revision: Int, role: OnlineRole, pictures: [String: Data]
+        _ deckID: UUID, content: OnlineContent, revision: Int, role: OnlineRole, media: [String: Data]
     ) throws -> URL {
         var document = CuedeckDocument()
         document.project.projectId = deckID.uuidString.lowercased()
-        document = content.applied(to: document, pictures: pictures)
+        document = content.applied(to: document, media: media)
         let fileName = safeName(content.name)
         let url = folder(for: deckID).appending(path: "\(fileName).cuedeck")
         try FileManager.default.createDirectory(at: folder(for: deckID), withIntermediateDirectories: true)
@@ -71,10 +72,19 @@ nonisolated enum OnlineFiles {
 
     static func content(of document: CuedeckDocument, fileURL: URL, record: SyncRecord) -> OnlineContent {
         let fileName = fileURL.deletingPathExtension().lastPathComponent
-        return OnlineContent(name: fileName == record.fileName ? record.base.name : fileName, document: document)
+        var content = OnlineContent(
+            name: fileName == record.fileName ? record.base.name : fileName, document: document)
+        // A damaged slide must not replace the good one online; the next download repairs it here.
+        for (index, slide) in document.project.slides.enumerated() where slide.isUntouchedDamage {
+            guard let good = record.base.slides.first(where: { $0.slide.id == slide.id }) else { continue }
+            content.slides[index] = good
+        }
+        return content
     }
 
-    private static func recordURL(_ deckID: UUID) -> URL { folder(for: deckID).appending(path: "sync.json") }
+    private static func recordURL(_ deckID: UUID) -> URL {
+        folder(for: deckID).appending(path: WorkingCopy.syncFile)
+    }
 
     private static func safeName(_ name: String) -> String {
         let safe = name.map { "/:\\".contains($0) ? "-" : String($0) }.joined().prefix(100)

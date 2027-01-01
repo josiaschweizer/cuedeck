@@ -11,7 +11,7 @@ enum DeckRenderer {
         for index in indices {
             let slide = document.project.slides[index]
             var picture: CGImage?
-            if let data = document.assets[slide.file] {
+            if let data = document.picture(of: slide) {
                 if SlideFormat(data) == .png {
                     picture = SlideFormat.bitmap(ofPNG: data, maxPixels: width)
                 } else {
@@ -20,14 +20,18 @@ enum DeckRenderer {
                     picture = await renderer.render(data, pixelWidth: width)
                 }
             }
-            result[index] = jpeg(picture: picture, blocks: slide.blocks, context: context, width: width)
+            result[index] = jpeg(
+                picture: picture, background: document.surface(of: slide).color, blocks: slide.blocks,
+                context: context, width: width)
         }
         return result
     }
 
-    private static func jpeg(picture: CGImage?, blocks: [Block], context: BlockContext, width: Int) -> Data? {
+    private static func jpeg(
+        picture: CGImage?, background: Color, blocks: [Block], context: BlockContext, width: Int
+    ) -> Data? {
         let stage = ZStack {
-            Color.black
+            picture == nil ? background : Color.black
             if let picture { Image(decorative: picture, scale: 1).resizable().scaledToFit() }
             BlockOverlay(blocks: blocks)
         }

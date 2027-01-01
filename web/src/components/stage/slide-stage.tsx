@@ -11,6 +11,8 @@ interface SlideStageProps {
     /** Changes with the slide and starts the cross-fade; undefined shows black. */
     slideID: string | undefined;
     bytes: PictureBytes | undefined;
+    /** Shown without a picture. */
+    background?: string;
     blocks: Block[];
     fadeMs?: number;
     /** Small previews get a small bitmap; letting CSS shrink a 4K one leaves jagged text. */
@@ -21,18 +23,19 @@ interface Layer {
     id: number;
     slideID: string | undefined;
     bytes: PictureBytes | undefined;
+    background: string | undefined;
     blocks: Block[];
 }
 
 /** 16:9 stage with a slide and its live blocks, shared by editor, presenter view and projector. */
-export function SlideStage({ slideID, bytes, blocks, fadeMs = 0, maxWidth = Infinity }: SlideStageProps) {
+export function SlideStage({ slideID, bytes, background, blocks, fadeMs = 0, maxWidth = Infinity }: SlideStageProps) {
     // The last layer is the current slide; earlier ones stay below it until it has faded in.
-    const [layers, setLayers] = useState<Layer[]>([{ id: 0, slideID, bytes, blocks }]);
+    const [layers, setLayers] = useState<Layer[]>([{ id: 0, slideID, bytes, background, blocks }]);
     const top = layers[layers.length - 1];
     if (top.slideID !== slideID || top.bytes !== bytes) {
-        setLayers([...layers, { id: top.id + 1, slideID, bytes, blocks }]);
-    } else if (top.blocks !== blocks) {
-        setLayers([...layers.slice(0, -1), { ...top, blocks }]);
+        setLayers([...layers, { id: top.id + 1, slideID, bytes, background, blocks }]);
+    } else if (top.blocks !== blocks || top.background !== background) {
+        setLayers([...layers.slice(0, -1), { ...top, background, blocks }]);
     }
     return (
         <div className="stage relative aspect-video overflow-hidden bg-black" data-testid="stage">
@@ -95,7 +98,11 @@ function StageLayer({ layer, fadeMs, maxWidth, onShown }: StageLayerProps) {
     }, [bytes, fadeMs, maxWidth]);
 
     return (
-        <div ref={element} className="invisible absolute inset-0 bg-black">
+        <div
+            ref={element}
+            className="invisible absolute inset-0 bg-black"
+            style={bytes ? undefined : { background: layer.background }}
+        >
             <canvas ref={canvas} className="absolute inset-0 size-full" />
             {layer.blocks.map((block) => (
                 <BlockView key={block.id} block={block} />

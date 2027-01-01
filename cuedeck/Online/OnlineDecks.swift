@@ -36,10 +36,10 @@ struct OnlineDecks {
 
     init() throws { client = try AccountStore.shared.client() }
 
-    private var pictures: StorageFileApi { client.storage.from("slides") }
+    private var storage: StorageFileApi { client.storage.from("slides") }
 
     // Storage policies compare lowercase paths, as Postgres writes UUIDs.
-    // The ending is always .svg, also for a PNG: rows and access rules only know the hash.
+    // The ending is always .svg, whatever the file is: rows and access rules only know the hash.
     private static func path(_ deckID: UUID, _ hash: String) -> String {
         "\(deckID.uuidString.lowercased())/\(hash).svg"
     }
@@ -90,10 +90,10 @@ struct OnlineDecks {
                 var id: String
                 var position: Int
                 var data: Slide
-                var hash: String
+                var hash: String?
             }
             var name: String
-            var project: ProjectModel
+            var project: [String: JSONValue]
             var revision: Int
             var slides: [SlideRow]
         }
@@ -106,23 +106,23 @@ struct OnlineDecks {
         guard let row = rows.first else { throw OnlineError.missing }
         let slides = row.slides.sorted { ($0.position, $0.id) < ($1.position, $1.id) }
             .map { OnlineContent.SlideEntry(slide: $0.data, hash: $0.hash) }
-        let content = OnlineContent(name: row.name, project: row.project, slides: slides)
-        return (content.withUniquePaths(), row.revision)
+        return (
+            OnlineContent(name: row.name, project: try ProjectModel(sharedFields: row.project), slides: slides),
+            row.revision
+        )
     }
 
-    /// Pictures of the content by hash; those in `known` are not loaded again.
-    func loadPictures(
+    /// Media of the content by hash; those in `known` are not loaded again.
+    func loadMedia(
         of content: OnlineContent, deckID: UUID, known: [String: Data] = [:]
-    ) async throws
-        -> [String: Data]
-    {
+    ) async throws -> [String: Data] {
         var result = known
-        let missing = Set(content.slides.map(\.hash)).subtracting(known.keys)
-        let pictures = pictures
+        let missing = content.media.subtracting(known.keys)
+        let storage = storage
         try await withThrowingTaskGroup(of: (String, Data).self) { group in
             for hash in missing {
                 let path = Self.path(deckID, hash)
-                group.addTask { (hash, try await pictures.download(path: path)) }
+                group.addTask { (hash, try await storage.download(path: path)) }
             }
             for try await (hash, data) in group { result[hash] = data }
         }
@@ -133,13 +133,14 @@ struct OnlineDecks {
 
     /// Saves changed parts and returns the new revision.
     func save(
-        _ changes: OnlineChanges, project: ProjectModel, pictures data: [String: Data], to deckID: UUID
+        _ changes: OnlineChanges, media: [String: Data], to deckID: UUID
     ) async throws -> Int {
         struct SlideRow: Encodable {
             var id: String
             var position: Int
-            var data: Slide
-            var hash: String
+            var data: JSONValue
+            /// Null is written too, so that a slide can lose its picture.
+            var hash: String?
 
             enum CodingKeys: String, CodingKey {
                 case id
@@ -147,11 +148,19 @@ struct OnlineDecks {
                 case data
                 case hash = "svg_hash"
             }
+
+            func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(id, forKey: .id)
+                try container.encode(position, forKey: .position)
+                try container.encode(data, forKey: .data)
+                try container.encode(hash, forKey: .hash)
+            }
         }
         struct Parameters: Encodable {
             var deck: UUID
             var name: String?
-            var project: [String: AnyJSON]
+            var project: [String: JSONValue]
             var slides: [SlideRow]
             var removedSlides: [String]
 
@@ -163,38 +172,33 @@ struct OnlineDecks {
                 case removedSlides = "removed_slides"
             }
         }
-        for hash in Set(changes.slides.map(\.entry.hash)) {
-            guard let picture = data[hash] else {
-                let position = changes.slides.first { $0.entry.hash == hash }?.position ?? 0
-                throw OnlineError.missingPicture(slide: position + 1)
+        for hash in changes.newMedia {
+            guard let data = media[hash] else {
+                let position = changes.slides.first { $0.entry.hash == hash }?.position
+                throw position.map { OnlineError.missingPicture(slide: $0 + 1) } ?? OnlineError.missingMedia
             }
-            try await upload(picture, hash: hash, to: deckID)
-        }
-        var fields: [String: AnyJSON] = [:]
-        for field in changes.fields {
-            switch field {
-            case .version: fields["version"] = try AnyJSON(project.version)
-            case .settings: fields["settings"] = try AnyJSON(project.settings)
-            case .timerGroups: fields["timerGroups"] = try AnyJSON(project.timerGroups)
-            case .timers: fields["timers"] = try AnyJSON(project.timers)
-            case .sources: fields["sources"] = try AnyJSON(project.sources)
-            }
+            try await upload(data, hash: hash, to: deckID)
         }
         let parameters = Parameters(
-            deck: deckID, name: changes.name, project: fields,
-            slides: changes.slides.map {
-                SlideRow(id: $0.entry.slide.id, position: $0.position, data: $0.entry.slide, hash: $0.entry.hash)
+            deck: deckID, name: changes.name, project: changes.fields,
+            slides: try changes.slides.map { change in
+                let entry = change.entry
+                var data = try JSONValue(encoding: entry.slide).objectValue ?? [:]
+                // The name of this field in rows since the first online version.
+                data["file"] = entry.hash.map { .string(OnlineContent.path(for: $0, data: media[$0])) }
+                return SlideRow(
+                    id: entry.slide.id, position: change.position, data: .object(data), hash: entry.hash)
             },
             removedSlides: changes.removedSlides)
         return try await client.rpc("save_deck", params: parameters).execute().value
     }
 
-    private func upload(_ picture: Data, hash: String, to deckID: UUID) async throws {
+    private func upload(_ data: Data, hash: String, to deckID: UUID) async throws {
         do {
-            try await pictures.upload(
-                Self.path(deckID, hash), data: picture,
+            try await storage.upload(
+                Self.path(deckID, hash), data: data,
                 options: FileOptions(
-                    cacheControl: "31536000", contentType: SlideFormat(picture)?.mimeType ?? "image/svg+xml"))
+                    cacheControl: "31536000", contentType: MediaPath.mimeType(of: data) ?? "image/svg+xml"))
         } catch let error as StorageError where error.statusCode == "409" {
             // The same content is already there.
         }
@@ -206,14 +210,18 @@ struct OnlineDecks {
             var id: UUID
             var name: String
         }
+        guard document.damagedSlideNumbers.isEmpty else {
+            throw OnlineError.damagedSlides(document.damagedSlideNumbers)
+        }
         let id = UUID()
         try await client.from("decks").insert(NewDeck(id: id, name: name)).execute()
         do {
             let content = OnlineContent(name: name, document: document)
             let empty = OnlineContent(name: name, project: ProjectModel(), slides: [])
             var changes = OnlineChanges(from: empty, to: content)
-            changes.fields = Set(OnlineChanges.Field.allCases)
-            _ = try await save(changes, project: content.project, pictures: document.picturesByHash, to: id)
+            changes.fields = content.project.sharedFields
+            changes.newMedia = content.media
+            _ = try await save(changes, media: document.mediaByHash, to: id)
         } catch {
             try? await remove(id)
             throw error
@@ -225,9 +233,9 @@ struct OnlineDecks {
     func remove(_ deckID: UUID) async throws {
         let folder = deckID.uuidString.lowercased()
         while true {
-            let files = try await pictures.list(path: folder, options: SearchOptions(limit: 1000))
+            let files = try await storage.list(path: folder, options: SearchOptions(limit: 1000))
             if files.isEmpty { break }
-            let removed = try await pictures.remove(paths: files.map { "\(folder)/\($0.name)" })
+            let removed = try await storage.remove(paths: files.map { "\(folder)/\($0.name)" })
             if removed.isEmpty { break }
         }
         try await client.from("decks").delete().eq("id", value: deckID).execute()

@@ -79,7 +79,6 @@ nonisolated struct SlideUpdate {
         var missing: [String] = []
         for (index, slide) in current.enumerated() where !known.contains(slide.id) {
             if slide.figmaId != nil, removeMissing {
-                document.assets[slide.file] = nil
                 continue
             }
             let previous = index > 0 ? arranged.firstIndex { $0.id == current[index - 1].id } : nil

@@ -3,8 +3,8 @@ import Observation
 
 /// The timer results of one open document. They are kept out of the document value on purpose: SwiftUI registers
 /// an undo step for every document change and restores whole snapshots on undo, so results stored there could be
-/// taken back with ⌘Z. Results are written to `ResultsJournal` instead and merged into project.json when the
-/// document is saved (`CuedeckDocument.fileWrapper`). Only an explicit reset clears them.
+/// taken back with ⌘Z. Results are written to `ResultsJournal` instead and merged into results.json when the document is
+/// saved (`CuedeckDocument.files`). Only an explicit reset clears them.
 @Observable
 final class ResultsStore {
     private(set) var results: [String: Double?] = [:]
@@ -32,7 +32,7 @@ final class ResultsStore {
         return recovered
     }
 
-    /// Writes the journal first (the copy that survives a crash), then asks for an autosave.
+    /// Writes the journal first (the copy that survives a crash), then marks the document as changed.
     func store(_ newResults: [String: Double?], fileURL: URL?) {
         guard newResults != results, !projectId.isEmpty else { return }
         revision += 1
@@ -41,7 +41,8 @@ final class ResultsStore {
                 projectId: projectId, revision: revision, results: newResults, filePath: fileURL?.path,
                 savedAt: .now))
         results = newResults
-        DocumentAutosave.request(for: fileURL)
+        DocumentAutosave.markChanged(fileURL)
+        DocumentSaving.resultsChanged(fileURL)
     }
 
     func clear(timers: some Sequence<String>, fileURL: URL?) {

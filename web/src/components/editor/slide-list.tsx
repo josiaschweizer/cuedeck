@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SlideThumbnail } from "@/components/stage/slide-thumbnail";
 import { Menu, type MenuRequest } from "@/components/ui/menu";
+import { backgroundOf, pictureOf } from "@/lib/project";
 import { useCanEdit, useDeck } from "@/state/deck-store";
 import { goTo, toggleHidden, useSlideIndex } from "@/state/editor-store";
 import { pickReplacement } from "./slide-actions";
@@ -62,7 +63,7 @@ export function SlideList({ onPick }: { onPick: () => void }) {
                             {i + 1}
                         </span>
                         <span className={`min-w-0 flex-1 ${slide.hidden ? "opacity-30" : ""}`}>
-                            <SlideThumbnail bytes={assets[slide.file]} />
+                            <SlideThumbnail bytes={pictureOf(slide, assets)} background={backgroundOf(slide)} />
                         </span>
                     </button>
                 ))}

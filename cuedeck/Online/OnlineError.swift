@@ -6,6 +6,8 @@ nonisolated enum OnlineError: LocalizedError {
     case missing
     case invalidLink
     case missingPicture(slide: Int)
+    case missingMedia
+    case damagedSlides([Int])
     /// A message from the server that is already readable.
     case server(String)
 
@@ -15,6 +17,9 @@ nonisolated enum OnlineError: LocalizedError {
         case .missing: "Diese Präsentation gibt es nicht mehr, oder sie ist nicht mehr mit dir geteilt."
         case .invalidLink: "Dieser Link ist nicht gültig."
         case .missingPicture(let slide): "Das Bild von Folie \(slide) fehlt."
+        case .missingMedia: "Ein Bild oder Video der Präsentation fehlt."
+        case .damagedSlides(let numbers):
+            "Beschädigte Folien lassen sich nicht hochladen: \(numbers.map(String.init).joined(separator: ", "))"
         case .server(let message): message
         }
     }
@@ -33,8 +38,16 @@ nonisolated enum OnlineError: LocalizedError {
             default: return error.message
             }
         }
-        if let error = error as? PostgrestError { return error.message }
-        if let error = error as? StorageError { return error.message }
+        if let error = error as? PostgrestError {
+            // The database has not been prepared for slides without a picture (`supabase/migrations`).
+            if error.code == "23502" {
+                return "Folien ohne Bild lassen sich noch nicht online sichern. Der Datenbank fehlt eine Anpassung."
+            }
+            return error.message
+        }
+        if let error = error as? StorageError {
+            return error.statusCode == "415" ? "Diese Art von Bild oder Video ist online nicht erlaubt." : error.message
+        }
         if error is URLError { return "Keine Verbindung zum Server." }
         return error.localizedDescription
     }

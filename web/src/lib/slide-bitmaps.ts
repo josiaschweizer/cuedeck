@@ -2,7 +2,7 @@
  * Slides rendered to bitmaps. Figma's full-slide blur filters are too slow to redraw on every change, so each slide
  * is drawn once and views copy the bitmap. Slides are identified by their bytes object, which is never mutated.
  */
-import { pictureFormat, pictureMimeType } from "./deck-file";
+import { mimeTypeOf, pictureFormat } from "./media";
 
 type PictureBytes = Uint8Array<ArrayBuffer>;
 
@@ -30,7 +30,7 @@ function loadImage(bytes: PictureBytes): Promise<HTMLImageElement> {
                 ? bytes
                 : new TextDecoder().decode(bytes).replace("<svg", '<svg width="1920" height="1080"');
         const image = new Image();
-        image.src = URL.createObjectURL(new Blob([part], { type: pictureMimeType(bytes) }));
+        image.src = URL.createObjectURL(new Blob([part], { type: mimeTypeOf(bytes) }));
         loading = image.decode().then(() => image);
         images.set(bytes, loading);
     }

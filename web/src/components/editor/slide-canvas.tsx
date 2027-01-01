@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type KeyboardEvent, type RefObject } from "react";
 import { SlideStage } from "@/components/stage/slide-stage";
-import type { Frame, Slide } from "@/lib/project";
+import { backgroundOf, pictureOf, type Frame, type Slide } from "@/lib/project";
 import type { Guide } from "@/lib/snapping";
 import { useCanEdit, useDeck } from "@/state/deck-store";
 import { deleteSelection, nudgeSelection, select, step, useEditor } from "@/state/editor-store";
@@ -24,7 +24,7 @@ const moves: Record<string, [dx: number, dy: number]> = {
 
 /** The current slide with its blocks to edit. Takes the keyboard focus for arrow keys. */
 export function SlideCanvas({ slide, ref }: { slide: Slide; ref: RefObject<HTMLDivElement | null> }) {
-    const bytes = useDeck((state) => state.assets[slide.file]);
+    const bytes = useDeck((state) => pictureOf(slide, state.assets));
     const canEdit = useCanEdit();
     const selection = useEditor((state) => state.selection);
     const [preview, setPreview] = useState<DragPreview | null>(null);
@@ -61,7 +61,7 @@ export function SlideCanvas({ slide, ref }: { slide: Slide; ref: RefObject<HTMLD
         <div ref={ref} tabIndex={0} className="min-h-0 flex-1 px-6 pt-3 pb-5 outline-none" onKeyDown={keydown}>
             <div className="stage-fit flex size-full items-center justify-center">
                 <div className="relative">
-                    <SlideStage slideID={slide.id} bytes={bytes} blocks={blocks} />
+                    <SlideStage slideID={slide.id} bytes={bytes} background={backgroundOf(slide)} blocks={blocks} />
                     {canEdit && <BlockLayer blocks={blocks} guides={preview?.guides ?? []} onPreview={setPreview} />}
                 </div>
             </div>

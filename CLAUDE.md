@@ -11,6 +11,7 @@ First use: a school presentation on 2027-01-07. Feature freeze: 2027-01-03.
 - Handover and current status: `docs/STATUS.md` (read first)
 - Requirements: `docs/REQUIREMENTS.md` (F1–F23, N1–N10)
 - Claude and ChatGPT: `docs/AI.md`
+- File format and working folder: `docs/FILE-FORMAT.md`
 - Block JSON format: `docs/BLOCKS-EXAMPLE.md`
 - Phases and status: `docs/IMPLEMENTATION_PLAN.md`
 - Current state and decisions: `README.md`
@@ -37,7 +38,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
 | Folder | Contents |
 | --- | --- |
 | `App/` | App entry point, scenes, menu commands |
-| `Document/` | `.cuedeck` file format: `CuedeckDocument`, `ProjectModel` (`project.json`), `ZipArchive` |
+| `Document/` | `.cuedeck` file format: `CuedeckDocument`, `DeckPackage`, `ProjectModel`, `Slide`, `Block`, `ZipArchive`; working folder: `WorkingCopy`, `DocumentSaving` |
 | `Start/` | Start window: recent local and online presentations, new, open, shared link, account |
 | `Views/` | Editor window (`DocumentView`) |
 | `Slides/` | Slide rendering: `SlideStage` (16:9 stage + block overlay), `DeckWebView`, `SlideView` |
@@ -56,7 +57,9 @@ Key principles:
 - The projector and presenter view show pre-rendered bitmaps (`SlideImageCache`), never live WebKit SVGs,
   because Figma's full-slide blur filters are too slow to redraw on every slide change.
 - Key bindings are a table in `KeyRouter`, not scattered checks, so they can become configurable (F19).
-- `project.json` must stay backward compatible: new fields are optional or decoded with `decodeIfPresent`.
+- The file format must stay backward compatible: new fields are optional, and model types read and write through
+  `FieldReader` and `FieldWriter`, so unknown fields survive. Repeat changes in `web/src/lib/project.ts` and
+  `docs/FILE-FORMAT.md`.
 
 ## Language
 

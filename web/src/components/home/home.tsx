@@ -5,13 +5,14 @@ import { useEffect, useState, type DragEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { confirm } from "@/components/ui/confirm-dialog";
 import { errorMessage } from "@/lib/browser";
+import { backgroundOf, pictureOf } from "@/lib/project";
 import { useDeckOpener } from "@/lib/use-deck-opener";
 import { useAccount } from "@/online/account-store";
 import { isOnlineConfigured } from "@/online/supabase";
 import { forgetDeck, storeNow } from "@/state/deck-store";
 import { deckRepository, type DeckInfo } from "@/storage/deck-repository";
 import { AccountMenu } from "./account-menu";
-import { DeckGrid, DeckTile } from "./deck-grid";
+import { DeckGrid, DeckTile, type Cover } from "./deck-grid";
 import { OnlineDecksSection } from "./online-decks-section";
 
 async function storedDecks(): Promise<DeckInfo[]> {
@@ -20,9 +21,11 @@ async function storedDecks(): Promise<DeckInfo[]> {
     return deckRepository.list();
 }
 
-async function storedCover(id: string) {
+async function storedCover(id: string): Promise<Cover | undefined> {
     const deck = await deckRepository.load(id);
-    return deck?.assets[deck.project.slides[0]?.file];
+    const slide = deck?.project.slides[0];
+    if (!deck || !slide) return undefined;
+    return { bytes: pictureOf(slide, deck.assets), background: backgroundOf(slide) };
 }
 
 export function Home() {

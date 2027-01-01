@@ -1,7 +1,7 @@
 # Working with Claude and ChatGPT
 
 Cuedeck has an interface for AI apps (MCP). The AI works directly in the running app: every change is visible at once,
-is one undo step (⌘Z) and is saved to the file. The user drops the exported slides in a folder and gives the AI the
+is one undo step (⌘Z) and is saved: to the working folder at once, to the file after a few quiet seconds. The user drops the exported slides in a folder and gives the AI the
 folder and the Figma link; the AI does the rest.
 
 ## What the user prepares
@@ -57,7 +57,9 @@ Restart the AI app afterwards. It also needs its Figma connector to read the Fig
 - Nothing can be changed while presenting or in a presentation shared for viewing only.
 - There are no tools for deleting online presentations or sharing links.
 - Imports, reordering and restoring save a backup first; a series of smaller changes gets one every five minutes. The
-  last ten per presentation are kept: **Präsentation › Sicherungen vor KI-Änderungen zeigen**.
+  last ten per presentation are kept: **Präsentation › Sicherungen zeigen**. The same folder keeps the original of a file in the old
+  format, and the state that was not chosen after a crash.
+- Text, shape, line and image blocks are kept and reported as a hint, because nothing draws them yet.
 - Because of the app sandbox, Cuedeck asks once per folder before it reads the files an AI names.
 
 ## How it is built

@@ -70,7 +70,12 @@ nonisolated struct FigmaImport {
             kept.insert(block.id)
             blockCount += 1
             if let position {
+                let oldID = blocks[position].id
                 block = merged(blocks[position], with: block, from: layer)
+                for step in project.slides[index].animations.indices
+                where project.slides[index].animations[step].element == oldID {
+                    project.slides[index].animations[step].element = block.id
+                }
                 blocks[position] = block
             } else {
                 blocks.append(block)

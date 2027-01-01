@@ -1,7 +1,7 @@
 import Foundation
 
 /// Creating timers, groups and source slots from the editor. New items get readable ids ("timer2") because ids
-/// appear in project.json and block references.
+/// appear in the presentation and block references.
 nonisolated extension ProjectModel {
     @discardableResult
     mutating func addGroup() -> String {

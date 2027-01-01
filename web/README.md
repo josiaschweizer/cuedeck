@@ -40,5 +40,6 @@ Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`.
 | `components/stage/` | Slide with live blocks, used by editor and presentation | `Slides/`, `Blocks/` |
 | `components/editor/`, `presentation/`, `home/`, `ui/` | Screens and shared controls | `Views/`, `Presentation/`, `Settings/` |
 
-- A change to `project.json` in the Mac app has to be repeated in `lib/project.ts`. Unknown fields are kept.
+- The file format is described in `docs/FILE-FORMAT.md`. A change in the Mac app has to be repeated in `lib/project.ts` and
+  `lib/deck-file.ts`. Unknown fields are kept.
 - With Cache Components, Next.js keeps the previous page mounted but hidden, so effects must clean up after themselves.

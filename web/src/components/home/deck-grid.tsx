@@ -15,7 +15,12 @@ export function DeckGrid({ title, children }: { title?: string; children: ReactN
     );
 }
 
-type Picture = Uint8Array<ArrayBuffer> | undefined;
+/** The first slide. */
+export interface Cover {
+    bytes?: Uint8Array<ArrayBuffer>;
+    /** Without a picture. */
+    background?: string;
+}
 
 interface DeckTileProps {
     href: string;
@@ -26,7 +31,7 @@ interface DeckTileProps {
     notes: (string | false | undefined)[];
     /** Changes with the picture; `loadCover` runs again only then. */
     coverKey: string;
-    loadCover: () => Promise<Picture>;
+    loadCover: () => Promise<Cover | undefined>;
     onRemove: () => void;
 }
 
@@ -41,13 +46,13 @@ export function DeckTile({
     loadCover,
     onRemove,
 }: DeckTileProps) {
-    const [cover, setCover] = useState<{ key: string; bytes: Picture } | null>(null);
+    const [cover, setCover] = useState<{ key: string; slide: Cover | undefined } | null>(null);
     const isLoaded = cover?.key === coverKey;
     useEffect(() => {
         if (isLoaded) return;
         let isCurrent = true;
-        const show = (bytes: Picture) => {
-            if (isCurrent) setCover({ key: coverKey, bytes });
+        const show = (slide: Cover | undefined) => {
+            if (isCurrent) setCover({ key: coverKey, slide });
         };
         // Without a preview the tile still works, so a failure is not worth a message.
         loadCover().then(show, () => show(undefined));
@@ -66,8 +71,8 @@ export function DeckTile({
                     className="overflow-hidden rounded-xl border border-line bg-panel transition
                         group-hover:border-accent"
                 >
-                    {cover?.bytes ? (
-                        <SlideThumbnail bytes={cover.bytes} width={640} />
+                    {cover?.slide ? (
+                        <SlideThumbnail bytes={cover.slide.bytes} background={cover.slide.background} width={640} />
                     ) : (
                         <span className="flex aspect-video items-center justify-center text-muted">
                             {slideCount === 0 && "Noch keine Folien"}

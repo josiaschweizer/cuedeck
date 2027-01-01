@@ -1,3 +1,4 @@
+import { adoptPictures } from "@/lib/deck-file";
 import { readProject, type Project } from "@/lib/project";
 import type { Entries } from "@/lib/zip";
 import { transact } from "./database";
@@ -18,7 +19,10 @@ export class IndexedDBRepository implements DeckRepository {
     async load(id: string): Promise<StoredDeck | null> {
         const record = await transact<DeckRecord | undefined>("readonly", ["decks"], (store) => store("decks").get(id));
         const assets = await transact<Entries | undefined>("readonly", ["assets"], (store) => store("assets").get(id));
-        return record && assets ? { info: record.info, project: readProject(record.project), assets } : null;
+        // Decks stored before pictures were named by their content are converted.
+        return record && assets
+            ? { info: record.info, ...(await adoptPictures(readProject(record.project), assets)) }
+            : null;
     }
 
     async save(info: DeckInfo, project: Project, assets?: Entries): Promise<void> {

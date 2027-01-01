@@ -3,7 +3,7 @@
 import { useState, type MouseEvent } from "react";
 import { SlideStage } from "@/components/stage/slide-stage";
 import type { PresentationAction } from "@/lib/keys";
-import type { Slide } from "@/lib/project";
+import { backgroundOf, type Slide } from "@/lib/project";
 import { enterFullscreen } from "@/lib/projector-window";
 
 interface ProjectorViewProps {
@@ -40,7 +40,13 @@ export function ProjectorView({ slide, bytes, fadeMs, isBlack, isWindow, isHidde
         >
             <div className="stage-fit flex size-full items-center justify-center">
                 <div>
-                    <SlideStage slideID={slide.id} bytes={bytes} blocks={slide.blocks} fadeMs={fadeMs} />
+                    <SlideStage
+                        slideID={slide.id}
+                        bytes={bytes}
+                        background={backgroundOf(slide)}
+                        blocks={slide.blocks}
+                        fadeMs={fadeMs}
+                    />
                 </div>
             </div>
             <div

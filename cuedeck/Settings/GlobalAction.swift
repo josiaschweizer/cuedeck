@@ -1,7 +1,7 @@
 import Foundation
 
 /// Presentation actions that do not depend on a project. Their keys are stored per Mac (`KeyBindingStore`);
-/// keys for a project's groups, timers, source slots and results live in project.json.
+/// keys for a project's groups, timers, source slots and results live in the presentation.
 nonisolated enum GlobalAction: String, CaseIterable, Codable {
     case next
     case previous

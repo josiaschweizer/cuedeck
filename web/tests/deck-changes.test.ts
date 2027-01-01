@@ -2,11 +2,13 @@ import { expect, test } from "vitest";
 import { emptyProject } from "@/lib/project";
 import { changesBetween, draftOf, hasChanges, mergeRemote, type DeckContent } from "@/online/deck-changes";
 
+/** A media path that is the same for the same text. */
+const pathOf = (text: string) => `media/${Buffer.from(text).toString("hex").padStart(64, "0")}.svg`;
 const picture = () => new Uint8Array([1]);
 
 function deck(...ids: string[]): DeckContent {
-    const slides = ids.map((id) => ({ id, file: `slides/${id}.svg`, notes: "", hidden: false, blocks: [] }));
-    const assets = Object.fromEntries(slides.map(({ file }) => [file, picture()]));
+    const slides = ids.map((id) => ({ id, picture: pathOf(id), notes: "", hidden: false, blocks: [] }));
+    const assets = Object.fromEntries(slides.map((slide) => [slide.picture, picture()]));
     return { name: "Deck", project: { ...emptyProject(), projectId: "p", slides }, assets };
 }
 
@@ -24,14 +26,16 @@ test("only changed parts are saved, never results", () => {
     const changes = changesBetween(base, mine);
     expect(changes.slides.map(({ slide }) => slide.id)).toEqual(["b"]);
     expect(changes).toMatchObject({ name: undefined, project: {}, removedSlides: ["c"] });
-    expect(hasChanges(changesBetween(base, structuredClone(base)))).toBe(true);
-    expect(hasChanges(changesBetween(base, { ...base, project: structuredClone(base.project) }))).toBe(false);
+    expect(hasChanges(changesBetween(base, structuredClone(base)))).toBe(false);
 });
 
 test("a replaced picture counts as a change", () => {
     const base = deck("a", "b");
-    const mine = { ...base, assets: { ...base.assets, "slides/a.svg": picture() } };
-    expect(changesBetween(base, mine).slides.map(({ slide }) => slide.id)).toEqual(["a"]);
+    const slides = base.project.slides.map((slide) => (slide.id === "a" ? { ...slide, picture: pathOf("new") } : slide));
+    const mine = { ...base, project: { ...base.project, slides }, assets: { ...base.assets, [pathOf("new")]: picture() } };
+    const changes = changesBetween(base, mine);
+    expect(changes.slides.map(({ slide }) => slide.id)).toEqual(["a"]);
+    expect(changes.newMedia).toEqual([pathOf("new")]);
 });
 
 test("edits of different slides are combined, on the same slide mine stays", () => {
@@ -55,21 +59,19 @@ test("added and removed slides on both sides", () => {
     expect(notesOf(mergeRemote(mine, base, remote))).toBe("a: x:");
 });
 
-test("two new slides with the same file name keep their own pictures", () => {
+test("a slide can lose its picture and media in blocks are uploaded", () => {
     const base = deck("a");
-    const add = (id: string): DeckContent => {
-        const slide = { id, file: "slides/new.svg", notes: "", hidden: false, blocks: [] };
-        return {
-            ...base,
-            project: { ...base.project, slides: [...base.project.slides, slide] },
-            assets: { ...base.assets, [slide.file]: picture() },
-        };
-    };
-    const [mine, remote] = [add("m"), add("r")];
-    const { project, assets } = mergeRemote(mine, base, remote);
-    const pictureOf = (id: string) => assets[project.slides.find((slide) => slide.id === id)?.file ?? ""];
-    expect(pictureOf("m")).toBe(mine.assets["slides/new.svg"]);
-    expect(pictureOf("r")).toBe(remote.assets["slides/new.svg"]);
+    const block = { id: "i", type: "image", x: 0, y: 0, w: 10, h: 10, media: pathOf("photo") };
+    const slides = [{ id: "a", background: { color: "#336699" }, notes: "", hidden: false, blocks: [block] }];
+    const mine = { ...base, project: { ...base.project, slides } };
+    expect(changesBetween(base, mine)).toMatchObject({ slides: [{ position: 0 }], newMedia: [pathOf("photo")] });
+});
+
+test("a removed top-level field is removed for others too", () => {
+    const base = deck("a");
+    const withTheme = { ...base, project: { ...base.project, theme: { colors: { accent: "#FF0000" } } } };
+    expect(changesBetween(withTheme, base).project).toEqual({ theme: null });
+    expect(mergeRemote(withTheme, withTheme, base).project.theme).toBeUndefined();
 });
 
 test("an undo step keeps my old text but takes over what others changed", () => {
@@ -99,10 +101,10 @@ test("a draft keeps only changed pictures and is merged into a newer online stat
         assets: { ...edited.assets, ...added.assets },
     };
     const draft = structuredClone(draftOf(base, mine));
-    expect(Object.keys(draft?.mine.assets ?? {})).toEqual(["slides/a.svg", "slides/d.svg"]);
+    expect(Object.keys(draft?.mine.assets ?? {})).toEqual([pathOf("a"), pathOf("d")]);
     const remote = withNotes(structuredClone(base), "b", "theirs");
     const merged = draft && mergeRemote(draft.mine, draft.base, remote);
     expect(merged && notesOf(merged)).toBe("a:mine b:theirs d:");
-    expect(merged && Object.keys(merged.assets).sort()).toEqual(["slides/a.svg", "slides/b.svg", "slides/d.svg"]);
+    expect(merged && Object.keys(merged.assets).sort()).toEqual(["a", "b", "c", "d"].map(pathOf));
     expect(draftOf(base, base)).toBeNull();
 });

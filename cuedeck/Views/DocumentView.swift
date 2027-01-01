@@ -9,6 +9,7 @@ struct DocumentView: View {
     let fileURL: URL?
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.newDocument) private var newDocument
     @Environment(\.undoManager) private var undoManager
     @Environment(\.controlActiveState) private var controlActiveState
     @State private var index = 0
@@ -21,6 +22,7 @@ struct DocumentView: View {
     @State private var replacingSlide: Int?
     @State private var confirmingResultsReset = false
     @State private var resultsStore = ResultsStore()
+    @State private var saving = DocumentSaving()
     @State private var online = OnlineSync()
     @State private var isSharing = false
     @State private var isUploading = false
@@ -62,18 +64,21 @@ struct DocumentView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 22, alignment: .trailing)
                         // Native thumbnails: one web view per list row would be too heavy.
-                        SlideView(data: document.assets[slide.file], renderer: .native, maxPixels: 320)
-                            .frame(width: 112)
-                            .opacity(slide.hidden ? 0.35 : 1)
-                            .overlay(alignment: .bottomTrailing) {
-                                if slide.hidden {
-                                    Image(systemName: "eye.slash.fill")
-                                        .font(.caption)
-                                        .padding(3)
-                                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
-                                        .padding(3)
-                                }
+                        SlideView(
+                            data: document.picture(of: slide), renderer: .native, maxPixels: 320,
+                            background: document.surface(of: slide).color
+                        )
+                        .frame(width: 112)
+                        .opacity(slide.hidden ? 0.35 : 1)
+                        .overlay(alignment: .bottomTrailing) {
+                            if slide.hidden {
+                                Image(systemName: "eye.slash.fill")
+                                    .font(.caption)
+                                    .padding(3)
+                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
+                                    .padding(3)
                             }
+                        }
                     }
                     .tag(i)
                     .help(slide.hidden ? "Ausgeblendet: wird beim Präsentieren übersprungen" : "")
@@ -99,7 +104,7 @@ struct DocumentView: View {
                     Color(nsColor: .underPageBackgroundColor)
                     if let slide = currentSlide {
                         EditableSlideStage(
-                            deck: slides.map { document.assets[$0.file] }, index: index, blocks: slide.blocks,
+                            deck: document.surfaces, index: index, blocks: slide.blocks,
                             isEditable: isEditable, selection: $selectedBlockID, editing: editing,
                             onActivate: { canvasFocused = true }
                         )
@@ -124,7 +129,9 @@ struct DocumentView: View {
                 HStack {
                     Text(slides.isEmpty ? "Keine Folien" : "Folie \(index + 1) von \(slides.count)")
                         .monospacedDigit()
-                    if !importError.isEmpty {
+                    if let problem = saving.problem {
+                        Text(problem).foregroundStyle(.red)
+                    } else if !importError.isEmpty {
                         Text(importError).foregroundStyle(.red)
                     } else if !statusMessage.isEmpty {
                         Text(statusMessage).foregroundStyle(.secondary)
@@ -193,14 +200,15 @@ struct DocumentView: View {
         }
         .onAppear {
             StartWindow.open = { openWindow(id: StartWindow.id) }
+            StartWindow.openNew = { newDocument($0) }
             dismissWindow(id: StartWindow.id)
             canvasFocused = true
-            recoverResults()
-            online.start(document: $document, fileURL: fileURL, undoManager: undoManager)
+            openDocument()
             activateDocument()
         }
         .onDisappear {
             online.stop()
+            saving.stop()
             ActiveDocument.shared.deactivate(id: windowID)
             OpenDecks.shared.close(windowID)
             StartWindow.documentClosed()
@@ -211,18 +219,19 @@ struct DocumentView: View {
         .onChange(of: index) {
             selectedBlockID = nil
         }
-        .onChange(of: document.assets) { syncOnline() }
+        .onChange(of: document.assets.keys) { documentChanged() }
         .onChange(of: fileURL) {
-            syncOnline()
+            documentChanged()
             activateDocument()
         }
         .onChange(of: presentation == nil) { _, isIdle in online.isPaused = !isIdle }
         .sheet(isPresented: $isSharing) {
             if let deckID = online.deckID { ShareView(deckID: deckID) }
         }
+        .modifier(ConflictDialog(saving: saving, document: $document))
         .onChange(of: document.project.slides) { _, newSlides in
             index = min(index, max(newSlides.count - 1, 0))
-            presentation?.controller.replaceSlides(newSlides, assets: document.assets)
+            presentation?.controller.replaceSlides(of: document)
             if let selectedBlockID, !(currentSlide?.blocks.contains { $0.id == selectedBlockID } ?? false) {
                 self.selectedBlockID = nil
             }
@@ -230,10 +239,11 @@ struct DocumentView: View {
         .onChange(of: document.project) { _, project in
             presentation?.controller.replaceProject(project)
             ActiveDocument.shared.update(id: windowID, project: project)
-            syncOnline()
+            documentChanged()
         }
         .onChange(of: resultsStore.results) { _, results in
             presentation?.controller.timers.replaceResults(results)
+            saving.documentChanged(document, fileURL: fileURL)
         }
         .onChange(of: KeyBindingStore.shared.bindings) { _, bindings in
             presentation?.controller.replaceKeyBindings(bindings)
@@ -279,7 +289,8 @@ struct DocumentView: View {
 
     // MARK: - Online
 
-    private func syncOnline() {
+    private func documentChanged() {
+        saving.documentChanged(document, fileURL: fileURL)
         online.documentChanged($document, fileURL: fileURL, undoManager: undoManager)
     }
 
@@ -374,11 +385,22 @@ struct DocumentView: View {
         BlockContext(results: resultsStore.results, slotLabels: document.project.sources.mapValues(\.label))
     }
 
-    /// Takes over results that were stopped but had not reached the file before a crash.
-    private func recoverResults() {
-        if resultsStore.load(project: document.project, fileURL: fileURL) {
+    /// Takes over what had not reached the file before a crash, and starts saving and syncing.
+    private func openDocument() {
+        let start = saving.start(document, fileURL: fileURL)
+        if start.document.project != document.project {
+            document = start.document
+            // Undo would bring back the state from before the crash.
+            undoManager?.removeAllActions()
+        }
+        let hasNewerResults = resultsStore.load(project: start.document.project, fileURL: fileURL)
+        if let message = start.message {
+            statusMessage = message
+        } else if hasNewerResults {
             statusMessage = "Timer-Ergebnisse aus der Sicherung wiederhergestellt."
         }
+        online.start(
+            document: $document, fileURL: fileURL, undoManager: undoManager, saving: saving, syncData: start.syncData)
     }
 
     private func importBlocks(_ result: Result<URL, Error>) {
@@ -421,7 +443,7 @@ struct DocumentView: View {
             return
         }
         document.replacePicture(at: target, with: file)
-        presentation?.controller.replaceSlides(slides, assets: document.assets)
+        presentation?.controller.replaceSlides(of: document)
         index = target
         importError = ""
         statusMessage = "Folie \(target + 1) durch «\(url.lastPathComponent)» ersetzt."
@@ -432,7 +454,7 @@ struct DocumentView: View {
         guard !slides.isEmpty, presentation == nil else { return }
         selectedBlockID = nil
         let controller = PresentationController(
-            project: document.project, results: resultsStore.results, assets: document.assets, startIndex: index,
+            document: document, results: resultsStore.results, startIndex: index,
             keyBindings: KeyBindingStore.shared.bindings)
         controller.timers.onResultsChanged = { resultsStore.store($0, fileURL: fileURL) }
         let session = PresentationSession(controller: controller) { lastIndex in

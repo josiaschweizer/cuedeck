@@ -32,7 +32,10 @@ struct StartView: View {
         .frame(width: 780, height: 460)
         .disabled(model.isBusy)
         .overlay { if model.isBusy { ProgressView() } }
-        .onAppear { StartWindow.open = { openWindow(id: StartWindow.id) } }
+        .onAppear {
+            StartWindow.open = { openWindow(id: StartWindow.id) }
+            StartWindow.openNew = { newDocument($0) }
+        }
         .task(id: account.email) { await model.refresh() }
         .onChange(of: controlActiveState) { _, state in
             if state == .key { Task { await model.refresh() } }

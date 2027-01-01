@@ -1,11 +1,17 @@
 import Foundation
 
-/// Contents of project.json. Positions and sizes are percentages of the 1920 × 1080 slide.
+/// A presentation without its pictures. In the file it is split into presentation.json, results.json and one JSON file
+/// per slide (see `DeckPackage`); as one object it is the project.json of older files and the online state.
+/// Positions and sizes are percentages of the 1920 × 1080 slide.
 nonisolated struct ProjectModel: Codable, Equatable {
-    var version: Int = 1
+    /// Version of the file format. Higher ones are kept, so a newer app still recognizes its file.
+    static let currentVersion = 2
+
+    var version: Int = Self.currentVersion
     /// Keys the crash-safe results journal (see `ResultsJournal`).
     var projectId: String = UUID().uuidString
     var settings = ProjectSettings()
+    var theme: Theme?
     var slides: [Slide] = []
     var timerGroups: [String: TimerGroup] = [:]
     var timers: [String: TimerDef] = [:]
@@ -15,20 +21,40 @@ nonisolated struct ProjectModel: Codable, Equatable {
     var results: [String: Double?] = [:]
     /// Incremented on every results change; decides whether the journal is newer than the file.
     var resultsRevision: Int = 0
+    var unknown: UnknownFields = [:]
+    /// Of results.json. Not part of the single-object form.
+    var unknownResultFields: UnknownFields = [:]
 }
 
 nonisolated extension ProjectModel {
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
-        projectId = (try? container.decodeIfPresent(String.self, forKey: .projectId)) ?? UUID().uuidString
-        settings = (try? container.decodeIfPresent(ProjectSettings.self, forKey: .settings)) ?? ProjectSettings()
-        slides = try container.decodeIfPresent([Slide].self, forKey: .slides) ?? []
-        timerGroups = (try? container.decodeIfPresent([String: TimerGroup].self, forKey: .timerGroups)) ?? [:]
-        timers = (try? container.decodeIfPresent([String: TimerDef].self, forKey: .timers)) ?? [:]
-        sources = (try? container.decodeIfPresent([String: SourceSlot].self, forKey: .sources)) ?? [:]
-        results = (try? container.decodeIfPresent([String: Double?].self, forKey: .results)) ?? [:]
-        resultsRevision = (try? container.decodeIfPresent(Int.self, forKey: .resultsRevision)) ?? 0
+        var fields = try FieldReader(decoder)
+        version = max(fields.take("version") ?? 1, Self.currentVersion)
+        projectId = fields.take("projectId") ?? UUID().uuidString
+        settings = fields.take("settings") ?? ProjectSettings()
+        theme = fields.take("theme")
+        slides = fields.takeList("slides") ?? []
+        timerGroups = fields.takeDictionary("timerGroups") ?? [:]
+        timers = fields.takeDictionary("timers") ?? [:]
+        sources = fields.takeDictionary("sources") ?? [:]
+        results = fields.take("results") ?? [:]
+        resultsRevision = fields.take("resultsRevision") ?? 0
+        unknown = fields.unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = FieldWriter(encoder, unknown: unknown)
+        try fields.put("version", version)
+        try fields.put("projectId", projectId)
+        try fields.put("settings", settings, default: ProjectSettings())
+        try fields.put("theme", theme)
+        try fields.put("slides", slides, default: [])
+        try fields.put("timerGroups", timerGroups, default: [:])
+        try fields.put("timers", timers, default: [:])
+        try fields.put("sources", sources, default: [:])
+        try fields.put("results", results, default: [:])
+        try fields.put("resultsRevision", resultsRevision, default: 0)
+        try fields.finish()
     }
 
     /// Takes over the journal's results if they are newer than the ones in the file. Returns true if it did.
@@ -40,7 +66,7 @@ nonisolated extension ProjectModel {
         return true
     }
 
-    /// A readable id such as "timer3" that is not in `existing`; ids appear in project.json and block references.
+    /// A readable id such as "timer3" that is not in `existing`; ids appear in the file and in block references.
     static func uniqueID<Value>(_ prefix: String, in existing: [String: Value]) -> String {
         var number = existing.count + 1
         while existing["\(prefix)\(number)"] != nil { number += 1 }
@@ -52,125 +78,60 @@ nonisolated struct ProjectSettings: Codable, Equatable {
     var fadeMs: Int = 300
     var presentationScreen: String = "auto"
     var resetResultsKey: KeyList?
+    var unknown: UnknownFields = [:]
 
     init() {}
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        fadeMs = (try? container.decodeIfPresent(Int.self, forKey: .fadeMs)) ?? 300
-        presentationScreen = (try? container.decodeIfPresent(String.self, forKey: .presentationScreen)) ?? "auto"
-        resetResultsKey = try? container.decodeIfPresent(KeyList.self, forKey: .resetResultsKey)
+        var fields = try FieldReader(decoder)
+        fadeMs = fields.take("fadeMs") ?? 300
+        presentationScreen = fields.take("presentationScreen") ?? "auto"
+        resetResultsKey = fields.take("resetResultsKey")
+        unknown = fields.unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = FieldWriter(encoder, unknown: unknown)
+        try fields.put("fadeMs", fadeMs, default: 300)
+        try fields.put("presentationScreen", presentationScreen, default: "auto")
+        try fields.put("resetResultsKey", resetResultsKey)
+        try fields.finish()
     }
 }
 
-nonisolated struct Slide: Codable, Equatable, Identifiable {
-    var id: String
-    /// Path inside the archive, e.g. "slides/02.png".
-    var file: String
-    var notes: String = ""
-    var hidden: Bool = false
-    var blocks: [Block] = []
-    /// Node id of the slide in Figma, so a new export finds its slide again after slides were added or moved.
-    var figmaId: String?
-}
+/// Colors and fonts to choose from while designing, by role ("background", "text", "accent"; "heading", "body").
+nonisolated struct Theme: Codable, Equatable {
+    /// "#RRGGBB" or "#RRGGBBAA".
+    var colors: [String: String] = [:]
+    /// Font families.
+    var fonts: [String: String] = [:]
+    var unknown: UnknownFields = [:]
 
-nonisolated extension Slide {
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
-        file = try container.decode(String.self, forKey: .file)
-        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
-        hidden = try container.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
-        // One malformed block must not make the whole file unreadable.
-        blocks = (try? container.decodeIfPresent([LossyBlock].self, forKey: .blocks))?.compactMap(\.block) ?? []
-        figmaId = try? container.decodeIfPresent(String.self, forKey: .figmaId)
-    }
-}
-
-nonisolated private struct LossyBlock: Decodable {
-    let block: Block?
-    init(from decoder: Decoder) throws { block = try? Block(from: decoder) }
-}
-
-/// A block on a slide. `type` decides which fields are used:
-/// "screen" (source, fill, radius), "timer" (timer, style), "timerResult" (timer, placeholder, style).
-nonisolated struct Block: Codable, Equatable, Identifiable {
-    var id: String
-    var type: String
-    var x: Double
-    var y: Double
-    var w: Double
-    var h: Double
-    /// Source slot id (screen block).
-    var source: String?
-    /// "fill" crops to the frame, "fit" shows the whole image.
-    var fill: String?
-    /// Corner radius in pixels of the 1920-wide slide.
-    var radius: Double?
-    var timer: String?
-    var placeholder: String?
-    var style: TextStyle?
-    /// Screen block: draws a Dynamic Island capsule on top of the live picture.
-    var island: Bool?
-    /// Screen block: "#RRGGBB" behind the picture, visible without a signal and around a "fit" picture.
-    var background: String?
-
-    init(id: String = UUID().uuidString, type: String, x: Double, y: Double, w: Double, h: Double) {
-        self.id = id
-        self.type = type
-        self.x = x
-        self.y = y
-        self.w = w
-        self.h = h
+    init(colors: [String: String] = [:], fonts: [String: String] = [:]) {
+        self.colors = colors
+        self.fonts = fonts
     }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString
-        type = try container.decode(String.self, forKey: .type)
-        x = (try? container.decodeIfPresent(Double.self, forKey: .x)) ?? 0
-        y = (try? container.decodeIfPresent(Double.self, forKey: .y)) ?? 0
-        w = (try? container.decodeIfPresent(Double.self, forKey: .w)) ?? 20
-        h = (try? container.decodeIfPresent(Double.self, forKey: .h)) ?? 10
-        source = try? container.decodeIfPresent(String.self, forKey: .source)
-        fill = try? container.decodeIfPresent(String.self, forKey: .fill)
-        radius = try? container.decodeIfPresent(Double.self, forKey: .radius)
-        timer = try? container.decodeIfPresent(String.self, forKey: .timer)
-        placeholder = try? container.decodeIfPresent(String.self, forKey: .placeholder)
-        style = try? container.decodeIfPresent(TextStyle.self, forKey: .style)
-        island = try? container.decodeIfPresent(Bool.self, forKey: .island)
-        background = try? container.decodeIfPresent(String.self, forKey: .background)
+        var fields = try FieldReader(decoder)
+        colors = fields.takeDictionary("colors") ?? [:]
+        fonts = fields.takeDictionary("fonts") ?? [:]
+        unknown = fields.unknown
     }
 
-    var frame: BlockFrame {
-        get { BlockFrame(x: x, y: y, w: w, h: h) }
-        set {
-            x = newValue.x
-            y = newValue.y
-            w = newValue.w
-            h = newValue.h
-        }
+    func encode(to encoder: Encoder) throws {
+        var fields = FieldWriter(encoder, unknown: unknown)
+        try fields.put("colors", colors, default: [:])
+        try fields.put("fonts", fonts, default: [:])
+        try fields.finish()
     }
-}
-
-nonisolated struct TextStyle: Codable, Equatable {
-    /// Font family, e.g. "Geist Mono"; falls back to the system font if not installed.
-    var font: String?
-    /// One of `BlockFont.weights`, e.g. "light", "regular", "medium".
-    var weight: String?
-    /// Percent of the font size, as in Figma (e.g. -2).
-    var letterSpacing: Double?
-    /// Font size in pixels of the 1920-wide slide; without it the text follows the block height.
-    var size: Double?
-    var color: String?
-    /// "left", "center" or "right".
-    var align: String?
 }
 
 nonisolated struct TimerGroup: Codable, Equatable {
     var label: String?
     var startKey: KeyList?
     var resetKey: KeyList?
+    var unknown: UnknownFields = [:]
 
     init(label: String? = nil, startKey: KeyList? = nil, resetKey: KeyList? = nil) {
         self.label = label
@@ -179,10 +140,19 @@ nonisolated struct TimerGroup: Codable, Equatable {
     }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        label = try? container.decodeIfPresent(String.self, forKey: .label)
-        startKey = try? container.decodeIfPresent(KeyList.self, forKey: .startKey)
-        resetKey = try? container.decodeIfPresent(KeyList.self, forKey: .resetKey)
+        var fields = try FieldReader(decoder)
+        label = fields.take("label")
+        startKey = fields.take("startKey")
+        resetKey = fields.take("resetKey")
+        unknown = fields.unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = FieldWriter(encoder, unknown: unknown)
+        try fields.put("label", label)
+        try fields.put("startKey", startKey)
+        try fields.put("resetKey", resetKey)
+        try fields.finish()
     }
 
     var startKeys: [String] {
@@ -203,6 +173,7 @@ nonisolated struct TimerDef: Codable, Equatable {
     var mode: String = "stopwatch"
     /// Stops the timer; pressed again on the timer's slide, it resumes.
     var stopKey: KeyList?
+    var unknown: UnknownFields = [:]
 
     init(label: String, group: String, mode: String = "stopwatch", stopKey: KeyList? = nil) {
         self.label = label
@@ -212,11 +183,21 @@ nonisolated struct TimerDef: Codable, Equatable {
     }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
-        group = (try? container.decodeIfPresent(String.self, forKey: .group)) ?? ""
-        mode = (try? container.decodeIfPresent(String.self, forKey: .mode)) ?? "stopwatch"
-        stopKey = try? container.decodeIfPresent(KeyList.self, forKey: .stopKey)
+        var fields = try FieldReader(decoder)
+        label = fields.take("label") ?? ""
+        group = fields.take("group") ?? ""
+        mode = fields.take("mode") ?? "stopwatch"
+        stopKey = fields.take("stopKey")
+        unknown = fields.unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = FieldWriter(encoder, unknown: unknown)
+        try fields.put("label", label, default: "")
+        try fields.put("group", group, default: "")
+        try fields.put("mode", mode, default: "stopwatch")
+        try fields.put("stopKey", stopKey)
+        try fields.finish()
     }
 
     var stopKeys: [String] {
@@ -231,6 +212,7 @@ nonisolated struct SourceSlot: Codable, Equatable {
     var sources: [SourceRef] = []
     /// Cycles to the slot's next source (main → fallback → main …).
     var switchKey: KeyList?
+    var unknown: UnknownFields = [:]
 
     init(label: String, sources: [SourceRef], switchKey: KeyList? = nil) {
         self.label = label
@@ -239,10 +221,19 @@ nonisolated struct SourceSlot: Codable, Equatable {
     }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
-        sources = (try? container.decodeIfPresent([SourceRef].self, forKey: .sources)) ?? []
-        switchKey = try? container.decodeIfPresent(KeyList.self, forKey: .switchKey)
+        var fields = try FieldReader(decoder)
+        label = fields.take("label") ?? ""
+        sources = fields.takeList("sources") ?? []
+        switchKey = fields.take("switchKey")
+        unknown = fields.unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = FieldWriter(encoder, unknown: unknown)
+        try fields.put("label", label, default: "")
+        try fields.put("sources", sources, default: [])
+        try fields.put("switchKey", switchKey)
+        try fields.finish()
     }
 
     var switchKeys: [String] {
@@ -260,6 +251,33 @@ nonisolated struct SourceRef: Codable, Equatable, Hashable {
     var deviceId: String?
     /// usb: name of the device behind `deviceId`, shown while that phone is unplugged.
     var deviceName: String?
+    var unknown: UnknownFields = [:]
+
+    init(type: String, match: String? = nil, deviceId: String? = nil, deviceName: String? = nil) {
+        self.type = type
+        self.match = match
+        self.deviceId = deviceId
+        self.deviceName = deviceName
+    }
+
+    init(from decoder: Decoder) throws {
+        var fields = try FieldReader(decoder)
+        guard let type = fields.take("type", as: String.self) else { throw fields.missing("type") }
+        self.type = type
+        match = fields.take("match")
+        deviceId = fields.take("deviceId")
+        deviceName = fields.take("deviceName")
+        unknown = fields.unknown
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = FieldWriter(encoder, unknown: unknown)
+        try fields.put("type", type)
+        try fields.put("match", match)
+        try fields.put("deviceId", deviceId)
+        try fields.put("deviceName", deviceName)
+        try fields.finish()
+    }
 
     /// Equal sources share one key and therefore one capture session (see `SourceHub.feedKey(for:)`).
     var key: String { "\(type)|\(deviceId ?? "")|\(match ?? "")" }

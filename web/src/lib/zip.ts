@@ -1,3 +1,5 @@
+import { isCompressed } from "./media";
+
 // Minimal ZIP reader and writer, the counterpart of the Mac app's ZipArchive.swift.
 
 const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
@@ -6,7 +8,18 @@ const crcTable = Uint32Array.from({ length: 256 }, (_, i) => {
     return c >>> 0;
 });
 
-export type Entries = Record<string, Uint8Array<ArrayBuffer>>;
+type Bytes = Uint8Array<ArrayBuffer>;
+export type Entries = Record<string, Bytes>;
+
+interface Packed {
+    /** 0 is Stored, 8 is Deflate. */
+    method: number;
+    crc: number;
+    payload: Bytes;
+}
+
+/** Media as they lie in an archive, so saving copies them instead of compressing them again. Bytes never change. */
+const packedMedia = new WeakMap<Bytes, Packed>();
 
 function crc32(bytes: Uint8Array): number {
     let crc = 0xffffffff;
@@ -18,7 +31,8 @@ async function pipe(bytes: Uint8Array<ArrayBuffer>, transform: CompressionStream
     return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(transform)).arrayBuffer());
 }
 
-export async function readZip(bytes: Uint8Array<ArrayBuffer>): Promise<Entries> {
+/** Fails only if the archive itself is broken; entries that cannot be unpacked end up in `damaged` as they are. */
+export async function readZip(bytes: Bytes): Promise<{ entries: Entries; damaged: Entries }> {
     const corrupt = (reason: string) => new Error(`Projektdatei ist beschädigt: ${reason}`);
     if (bytes.length < 22) throw corrupt("zu kurz");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -29,11 +43,13 @@ export async function readZip(bytes: Uint8Array<ArrayBuffer>): Promise<Entries> 
     if (end < lowest) throw corrupt("Verzeichnis fehlt");
 
     const entries: Entries = {};
+    const damaged: Entries = {};
     let cursor = view.getUint32(end + 16, true);
     for (let left = view.getUint16(end + 10, true); left > 0; left--) {
         if (cursor + 46 > bytes.length || view.getUint32(cursor, true) !== 0x02014b50) throw corrupt("Eintrag");
         const flags = view.getUint16(cursor + 8, true);
         const method = view.getUint16(cursor + 10, true);
+        const crc = view.getUint32(cursor + 16, true);
         const packedSize = view.getUint32(cursor + 20, true);
         const size = view.getUint32(cursor + 24, true);
         const nameLength = view.getUint16(cursor + 28, true);
@@ -49,13 +65,26 @@ export async function readZip(bytes: Uint8Array<ArrayBuffer>): Promise<Entries> 
         const packed = bytes.slice(start, start + packedSize);
         if (method === 0) entries[name] = packed;
         else if (method === 8) {
-            entries[name] = await pipe(packed, new DecompressionStream("deflate-raw")).catch(() => {
-                throw corrupt("Entpacken");
-            });
-            if (entries[name].length !== size) throw corrupt("Entpacken");
+            const raw = await pipe(packed, new DecompressionStream("deflate-raw")).catch(() => null);
+            if (raw?.length !== size || crc32(raw) !== crc) {
+                damaged[name] = packed;
+                continue;
+            }
+            entries[name] = raw;
         } else throw new Error(`Projektdatei nicht unterstützt: Methode ${method}`);
+        if (!name.endsWith(".json")) packedMedia.set(entries[name], { method, crc, payload: packed });
     }
-    return entries;
+    return { entries, damaged };
+}
+
+async function pack(raw: Bytes, name: string): Promise<Packed> {
+    const known = packedMedia.get(raw);
+    if (known) return known;
+    const deflated = isCompressed(name) ? raw : await pipe(raw, new CompressionStream("deflate-raw"));
+    const isSmaller = deflated.length < raw.length;
+    const packed = { method: isSmaller ? 8 : 0, crc: crc32(raw), payload: isSmaller ? deflated : raw };
+    if (!name.endsWith(".json")) packedMedia.set(raw, packed);
+    return packed;
 }
 
 export async function writeZip(entries: Entries): Promise<Uint8Array<ArrayBuffer>> {
@@ -65,9 +94,7 @@ export async function writeZip(entries: Entries): Promise<Uint8Array<ArrayBuffer
     const names = Object.keys(entries).sort();
     for (const name of names) {
         const raw = entries[name];
-        const deflated = await pipe(raw, new CompressionStream("deflate-raw"));
-        const method = deflated.length < raw.length ? 8 : 0;
-        const payload = method ? deflated : raw;
+        const { method, crc, payload } = await pack(raw, name);
         const nameBytes = new TextEncoder().encode(name);
 
         // Fields shared by the local and the central header: version, UTF-8 flag, method, time, date 1980-01-01, …
@@ -76,7 +103,7 @@ export async function writeZip(entries: Entries): Promise<Uint8Array<ArrayBuffer
         shared.setUint16(2, 0x0800, true);
         shared.setUint16(4, method, true);
         shared.setUint16(8, 0x0021, true);
-        shared.setUint32(10, crc32(raw), true);
+        shared.setUint32(10, crc, true);
         shared.setUint32(14, payload.length, true);
         shared.setUint32(18, raw.length, true);
         shared.setUint16(22, nameBytes.length, true);

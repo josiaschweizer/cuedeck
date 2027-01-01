@@ -15,10 +15,12 @@ struct SlideView: View {
     var renderer: SlideRenderer = .webkit
     /// Limits decoded PNGs; vectors are not affected.
     var maxPixels: Int?
+    /// Shown without a picture.
+    var background = Color.black
 
     var body: some View {
         ZStack {
-            Color.black
+            data == nil ? background : Color.black
             if let data {
                 switch renderer {
                 case .native: NativeSlideView(data: data, maxPixels: maxPixels)

@@ -6,6 +6,7 @@ final class StartWindow: NSObject, NSApplicationDelegate {
     static let id = "start"
     /// Set by the first window, because only views can open SwiftUI windows.
     static var open: (() -> Void)?
+    static var openNew: ((CuedeckDocument) -> Void)?
 
     /// Called when a document window closes. The document leaves the controller only afterwards.
     static func documentClosed() {
@@ -15,7 +16,25 @@ final class StartWindow: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) { AssistantServer.start() }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        DocumentAutosave.takeOver()
+        AssistantServer.start()
+        Task { await recoverUnsaved() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { DocumentSaving.stopAll() }
+
+    /// Reopens presentations that were never saved to a file and were open when the app crashed. Those with a file are
+    /// recovered when the file opens.
+    private func recoverUnsaved() async {
+        // The system may bring back windows itself; they take their working folders first.
+        try? await Task.sleep(for: .seconds(2))
+        for projectID in await Task.detached(operation: { WorkingCopyLeftover.cleanUp() }).value {
+            var document = CuedeckDocument()
+            document.project.projectId = projectID
+            Self.openNew?(document)
+        }
+    }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
 

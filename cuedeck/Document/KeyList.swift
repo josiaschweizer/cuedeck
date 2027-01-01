@@ -28,7 +28,7 @@ nonisolated struct KeyList: Codable, Equatable, Hashable {
         }
     }
 
-    /// Empty lists become nil, so a cleared key disappears from project.json instead of leaving `[]`.
+    /// Empty lists become nil, so a cleared key disappears from the presentation instead of leaving `[]`.
     static func optional(_ keys: [String]) -> KeyList? {
         keys.isEmpty ? nil : KeyList(keys)
     }

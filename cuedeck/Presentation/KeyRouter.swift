@@ -18,10 +18,10 @@ enum PresentationAction: Hashable {
 }
 
 /// Central key bindings for presenting, kept as a table instead of scattered checks. App-wide bindings come from
-/// `KeyBindingStore`, project bindings from project.json.
+/// `KeyBindingStore`, project bindings from the presentation.
 struct KeyRouter {
     var bindings: [PresentationKey: PresentationAction]
-    /// Keys from project.json. They win over the app-wide bindings, but only while their action is applicable
+    /// Keys from the presentation. They win over the app-wide bindings, but only while their action is applicable
     /// (e.g. "stop" only while the timer runs). Otherwise the app-wide binding applies, so "1" can stop a timer
     /// during the race and still be used for "number + return" otherwise. The first applicable action wins.
     var projectBindings: [PresentationKey: [PresentationAction]] = [:]

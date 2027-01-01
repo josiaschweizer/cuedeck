@@ -26,10 +26,19 @@ both apps work with files as before.
 
 - Pictures are stored by the SHA-256 of their content, so an unchanged slide is never uploaded again. The path
   always ends in `.svg`, also for PNG; the content type tells the format.
+- A slide without a picture has no `svg_hash`. Other media are named in the slide's data as `media/<hash>.<ending>` and are
+  uploaded and loaded with it. Both need the migration `20270101120000_slide_media.sql`; before it, such a presentation
+  cannot be saved online (the whole save fails with a message, the local state is kept). Everything else works without it.
+- In the slide's data the picture is still called `file`, the name that older app versions read. They cannot load a
+  presentation that has a slide without a picture.
+- All top-level fields of a presentation are shared, also unknown ones; `null` stands for a removed field.
+- A damaged slide never replaces the good one online; the next load repairs the local copy. A presentation with damaged
+  slides cannot be uploaded as a new one.
 - Merging compares three states: the last common one, mine and the online one. The rules in `OnlineContent.swift` and
   `deck-changes.ts` must stay the same.
 - The Mac app works on a local copy in Application Support (`Cuedeck/Online/<id>/`), so editing and presenting need no
-  internet. `sync.json` next to it holds the last common state. Renaming the file renames the presentation.
+  internet. `sync.json` next to it holds the last common state; while the presentation is open, the newest one is in the
+  working folder and comes here together with the file. Renaming the file renames the presentation.
 - On the Mac, loading changes by others ends the undo history, because undo restores whole documents.
 
 ## Setup

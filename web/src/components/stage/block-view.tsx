@@ -31,7 +31,7 @@ export const frameStyle = ({ x, y, w, h }: Frame): CSSProperties => ({
 const hexColor = (value: string | undefined, fallback: string) =>
     value && /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) ? value : fallback;
 
-/** next/font loads Geist under generated names, so the names in project.json are mapped to its variables. */
+/** next/font loads Geist under generated names, so the names in the file are mapped to its variables. */
 function fontFamily(name: string | undefined): string {
     if (name === "Geist Mono") return "var(--font-geist-mono), ui-monospace, monospace";
     if (name === "Geist") return "var(--font-geist-sans), system-ui, sans-serif";

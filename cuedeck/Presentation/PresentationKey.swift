@@ -1,6 +1,6 @@
 import AppKit
 
-/// A key as stored in settings and project.json: a name for keys without a printable character ("pagedown",
+/// A key as stored in settings and the presentation: a name for keys without a printable character ("pagedown",
 /// "f5"), otherwise the character itself ("g", "1", ".").
 nonisolated enum PresentationKey: Hashable {
     case code(UInt16)

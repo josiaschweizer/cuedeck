@@ -1,7 +1,8 @@
 import { newID } from "./id";
+import { safeSlideIDs } from "./slide-ids";
 
-// project.json as the Mac app defines it (ProjectModel.swift). Unknown fields are kept, so saving here never drops
-// what a newer Mac version wrote.
+// A presentation as the Mac app defines it (ProjectModel.swift, Slide.swift, Block.swift, SlideAnimation.swift; see
+// docs/FILE-FORMAT.md). Unknown fields and values are kept, so saving here never drops what a newer version wrote.
 
 export const slideWidth = 1920;
 export const slideHeight = 1080;
@@ -26,29 +27,97 @@ export interface TextStyle {
     size?: number;
     color?: string;
     align?: string;
+    /** Text block: "top", "middle" or "bottom". */
+    verticalAlign?: string;
+    /** Text block: percent of the font size, as in Figma. */
+    lineHeight?: number;
 }
 
-/** `type` decides which of the optional fields are used. */
+/** Outline of a shape, or the line itself; lengths in slide pixels. */
+export interface Stroke {
+    color?: string;
+    width?: number;
+    dash?: number[];
+}
+
+/**
+ * An element on a slide. `type` decides which of the optional fields are used. "text", "shape", "line" and "image" are
+ * only stored so far, nothing draws them yet.
+ */
 export interface Block extends Frame {
+    /** Stays the same for the life of the block, because animation steps refer to it. */
     id: string;
     type: string;
+    /** Clockwise in degrees. */
+    rotation?: number;
+    /** 0 to 1. */
+    opacity?: number;
     timer?: string;
     placeholder?: string;
     style?: TextStyle;
     source?: string;
+    /** How a picture fits its frame, not a color: "fill" or "fit". */
     fill?: string;
     radius?: number;
     island?: boolean;
     background?: string;
+    text?: string;
+    /** "rectangle" or "ellipse". */
+    shape?: string;
+    /** Inside a shape; without it the shape is empty. */
+    color?: string;
+    stroke?: Stroke;
+    /** Line: from bottom left to top right instead of top left to bottom right. */
+    flipped?: boolean;
+    startCap?: string;
+    endCap?: string;
+    /** Image: path inside the file, e.g. "media/<hash>.png". */
+    media?: string;
+}
+
+/** One animation step. A step whose element does not exist is skipped. */
+export interface SlideAnimation {
+    id: string;
+    /** Id of the block. */
+    element: string;
+    /** "fade", "move", "scale" or "wipe". */
+    effect: string;
+    /** "in", "out" or "emphasis". */
+    kind: string;
+    /** "click", "withPrevious" or "afterPrevious". */
+    trigger: string;
+    direction?: string;
+    durationMs: number;
+    delayMs: number;
+    /** "linear", "easeIn", "easeOut" or "easeInOut". */
+    curve: string;
+}
+
+/** How a slide replaces the one before it. */
+export interface SlideTransition {
+    /** "none", "fade", "push" or "wipe". */
+    effect: string;
+    direction?: string;
+    durationMs?: number;
+    curve?: string;
 }
 
 export interface Slide {
     id: string;
-    /** Path inside the archive, e.g. "slides/02.svg". */
-    file: string;
+    /** Full-slide picture inside the file, e.g. "media/<hash>.svg". Without one the slide shows its background. */
+    picture?: string;
+    background?: { color?: string };
     notes: string;
     hidden: boolean;
     blocks: Block[];
+    /** Steps in the order they run. */
+    animations?: SlideAnimation[];
+    transition?: SlideTransition;
+    /**
+     * Content of a slide file that could not be read, empty if the file was missing. The slide then stands in for it.
+     * Never part of the slide's JSON.
+     */
+    damagedContent?: Uint8Array<ArrayBuffer>;
 }
 
 export interface TimerGroup {
@@ -84,6 +153,9 @@ export interface Project {
     results: Results;
     /** Incremented on every change of results; the newer copy wins. */
     resultsRevision: number;
+    theme?: { colors?: Record<string, string>; fonts?: Record<string, string> };
+    /** Of results.json. */
+    unknownResultFields?: Record<string, unknown>;
 }
 
 // MARK: - Reading and writing
@@ -91,16 +163,73 @@ export interface Project {
 type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json =>
-    typeof value === "object" && value !== null && !Array.isArray(value);
+    typeof value === "object" && value !== null && !Array.isArray(value) && !ArrayBuffer.isView(value);
 const objectOr = (value: unknown): Json => (isObject(value) ? value : {});
 const number = <T>(value: unknown, fallback: T): number | T =>
     typeof value === "number" && Number.isFinite(value) ? value : fallback;
 const string = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
 
-function mapObjects<T>(value: unknown, change: (entry: Json) => T): Record<string, T> {
-    return Object.fromEntries(
-        Object.entries(objectOr(value)).flatMap(([key, entry]) => (isObject(entry) ? [[key, change(entry)]] : [])),
+/** Known fields whose value was not readable, with what stands in for it. Only in memory, see `restored`. */
+const replacedField = "~replaced";
+/** List and dictionary entries that are broken go to this field of the same object, by the field they come from. */
+const unreadableField = "unreadable";
+
+const isSame = (a: unknown, b: unknown) => a === b || encodeValue(a) === encodeValue(b);
+
+/** `result`, which was read from `raw`, with a note of the values that were replaced because they are not readable. */
+function noting<T extends object>(result: T, raw: Json, fields: (keyof T & string)[]): T {
+    const replaced = fields.filter((field) => raw[field] !== undefined && !isSame(raw[field], result[field]));
+    if (replaced.length === 0) return result;
+    const notes = Object.fromEntries(replaced.map((field) => [field, { value: raw[field], standIn: result[field] }]));
+    return { ...result, [replacedField]: notes };
+}
+
+/** A value as it belongs in a file or the database: unreadable values are back unless they were changed since. */
+export function restored(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(restored);
+    if (!isObject(value)) return value;
+    const { [replacedField]: notes, damagedContent, ...fields } = value;
+    if (damagedContent !== undefined && !ArrayBuffer.isView(damagedContent)) fields.damagedContent = damagedContent;
+    const result: Json = Object.fromEntries(Object.entries(fields).map(([key, entry]) => [key, restored(entry)]));
+    for (const [field, note] of Object.entries(objectOr(notes))) {
+        if (isObject(note) && isSame(fields[field], note.standIn)) result[field] = note.value;
+    }
+    return result;
+}
+
+/** Puts broken entries of `field` where the Mac app puts them too. */
+function keepUnreadable(target: object, field: string, broken: unknown[] | Json) {
+    if (Object.keys(broken).length === 0) return;
+    const all = { ...objectOr((target as Json)[unreadableField]) };
+    const before = all[field];
+    if (Array.isArray(broken)) all[field] = [...(Array.isArray(before) ? before : []), ...broken];
+    else all[field] = { ...objectOr(before), ...broken };
+    Object.assign(target, { [unreadableField]: all });
+}
+
+/** Reads a list; one broken entry does not hide the others. */
+function readList<T>(target: Json, field: string, isValid: (entry: Json) => boolean, read: (entry: Json) => T): T[] {
+    const list = target[field];
+    if (!Array.isArray(list)) return [];
+    const isReadable = (entry: unknown): entry is Json => isObject(entry) && isValid(entry);
+    keepUnreadable(
+        target,
+        field,
+        list.filter((entry) => !isReadable(entry)),
     );
+    // So that only an unreadable list as a whole counts as replaced.
+    return (target[field] = list.filter(isReadable).map(read));
+}
+
+function readDictionary<T>(target: Json, field: string, read: (entry: Json) => T): Record<string, T> {
+    const entries = Object.entries(objectOr(target[field]));
+    if (!isObject(target[field])) return {};
+    keepUnreadable(target, field, Object.fromEntries(entries.filter(([, entry]) => !isObject(entry))));
+    const result = Object.fromEntries(
+        entries.flatMap(([key, entry]) => (isObject(entry) ? [[key, read(entry)]] : [])),
+    );
+    target[field] = result;
+    return result;
 }
 
 export function keyList(value: unknown): string[] {
@@ -108,86 +237,165 @@ export function keyList(value: unknown): string[] {
     return Array.isArray(value) ? value.filter((key) => typeof key === "string") : [];
 }
 
-/** Undefined for no keys, so a cleared key disappears from project.json. */
+/** Undefined for no keys, so a cleared key disappears from the file. */
 export function keyField(keys: string[]): KeyField | undefined {
     return keys.length > 1 ? keys : keys[0];
 }
 
-function readBlocks(value: unknown): Block[] {
-    if (!Array.isArray(value)) return [];
-    // One malformed block must not make the whole file unreadable.
-    return value
-        .filter((block) => isObject(block) && typeof block.type === "string")
-        .map((block) => ({
-            ...block,
-            id: string(block.id) || newID(),
-            x: number(block.x, 0),
-            y: number(block.y, 0),
-            w: number(block.w, 20),
-            h: number(block.h, 10),
-            style: isObject(block.style) ? block.style : undefined,
-        }));
+function readBlock(raw: Json): Block {
+    const block: Block = {
+        ...raw,
+        type: string(raw.type),
+        id: string(raw.id) || newID(),
+        x: number(raw.x, 0),
+        y: number(raw.y, 0),
+        w: number(raw.w, 20),
+        h: number(raw.h, 10),
+        style: isObject(raw.style) ? raw.style : undefined,
+    };
+    return noting(block, raw, ["x", "y", "w", "h", "style"]);
 }
 
-const readGroups = (value: unknown) => mapObjects<TimerGroup>(value, (group) => ({ ...group }));
-const readTimers = (value: unknown) =>
-    mapObjects<Timer>(value, (timer) => ({
-        ...timer,
-        label: string(timer.label),
-        group: string(timer.group),
-        mode: string(timer.mode, "stopwatch"),
-    }));
-const readSources = (value: unknown) =>
-    mapObjects<SourceSlot>(value, (slot) => ({
-        ...slot,
-        label: string(slot.label),
-        sources: Array.isArray(slot.sources) ? slot.sources : [],
-    }));
+const isBlock = (entry: Json) => typeof entry.type === "string";
 
-export function readProject(raw: unknown): Project {
-    if (!isObject(raw)) throw new Error("Projektdatei ist beschädigt: project.json");
-    const settings = objectOr(raw.settings);
-    return {
+function readAnimation(raw: Json): SlideAnimation {
+    const step: SlideAnimation = {
         ...raw,
-        version: number(raw.version, 1),
+        element: string(raw.element),
+        id: string(raw.id) || newID(),
+        effect: string(raw.effect, "fade"),
+        kind: string(raw.kind, "in"),
+        trigger: string(raw.trigger, "click"),
+        durationMs: number(raw.durationMs, 400),
+        delayMs: number(raw.delayMs, 0),
+        curve: string(raw.curve, "easeInOut"),
+    };
+    return noting(step, raw, ["effect", "kind", "trigger", "durationMs", "delayMs", "curve"]);
+}
+
+function readSlide(entry: Json): Slide {
+    // Older files and the online state call the picture "file".
+    const { file, ...raw } = entry;
+    if (file !== undefined && typeof file !== "string") raw.file = file;
+    const blocks = readList(raw, "blocks", isBlock, readBlock);
+    const animations = readList(raw, "animations", (step) => typeof step.element === "string", readAnimation);
+    const slide: Slide = {
+        ...raw,
+        id: string(raw.id),
+        picture: (typeof raw.picture === "string" ? raw.picture : string(file)) || undefined,
+        background: isObject(raw.background) ? raw.background : undefined,
+        notes: string(raw.notes),
+        hidden: raw.hidden === true,
+        blocks,
+        animations: animations.length > 0 ? animations : undefined,
+        transition: isObject(raw.transition)
+            ? { ...raw.transition, effect: string(raw.transition.effect, "fade") }
+            : undefined,
+    };
+    if (raw.picture === "") delete raw.picture;
+    return noting(slide, raw, ["picture", "background", "notes", "hidden", "blocks", "transition"]);
+}
+
+/** An empty slide in place of one that cannot be read. */
+export const damagedSlide = (id: string, content: Uint8Array<ArrayBuffer> = new Uint8Array(0)): Json => ({
+    id,
+    damagedContent: content,
+});
+
+/** A damaged slide that nobody has worked on since; its file must stay as it is. */
+export function isUntouchedDamage(slide: Slide): boolean {
+    if (!slide.damagedContent) return false;
+    return isSame({ ...slide, damagedContent: undefined }, { id: slide.id, notes: "", hidden: false, blocks: [] });
+}
+
+/** Numbers of slides whose file could not be read. */
+export const damagedSlideNumbers = ({ slides }: Project) =>
+    slides.flatMap(({ damagedContent }, position) => (damagedContent ? [position + 1] : []));
+
+const readGroup = (group: Json): TimerGroup => ({ ...group });
+const readTimer = (timer: Json): Timer =>
+    noting(
+        { ...timer, label: string(timer.label), group: string(timer.group), mode: string(timer.mode, "stopwatch") },
+        timer,
+        ["label", "group", "mode"],
+    );
+function readSource(slot: Json): SourceSlot {
+    const sources = readList<unknown>(slot, "sources", (source) => typeof source.type === "string", (source) => source);
+    return noting({ ...slot, label: string(slot.label), sources }, slot, ["label", "sources"]);
+}
+
+const formatVersion = 2;
+
+export function readProject(entry: unknown): Project {
+    // Stored projects carry notes about replaced values.
+    const raw = withoutNotes(entry);
+    if (!isObject(raw)) throw new Error("Projektdatei ist beschädigt");
+    const settings = objectOr(raw.settings);
+    const slides = readList(raw, "slides", () => true, readSlide);
+    const ids = safeSlideIDs(slides.map(({ id }) => id));
+    const isReadableResults = Object.values(objectOr(raw.results)).every(
+        (seconds) => seconds === null || typeof seconds === "number",
+    );
+    const project: Project = {
+        ...raw,
+        // Higher ones are kept, so a newer app still recognizes its file.
+        version: Math.max(number(raw.version, 1), formatVersion),
         projectId: string(raw.projectId) || newID(),
-        settings: {
-            ...settings,
-            fadeMs: number(settings.fadeMs, 300),
-            presentationScreen: string(settings.presentationScreen, "auto"),
-        },
-        slides: (Array.isArray(raw.slides) ? raw.slides : []).filter(isObject).map((slide) => ({
-            ...slide,
-            id: string(slide.id) || newID(),
-            file: string(slide.file),
-            notes: string(slide.notes),
-            hidden: slide.hidden === true,
-            blocks: readBlocks(slide.blocks),
-        })),
-        timerGroups: readGroups(raw.timerGroups),
-        timers: readTimers(raw.timers),
-        sources: readSources(raw.sources),
-        results: Object.fromEntries(
-            Object.entries(objectOr(raw.results)).map(([id, seconds]) => [id, number(seconds, null)]),
+        settings: noting(
+            {
+                ...settings,
+                fadeMs: number(settings.fadeMs, 300),
+                presentationScreen: string(settings.presentationScreen, "auto"),
+            },
+            settings,
+            ["fadeMs", "presentationScreen"],
         ),
+        slides: slides.map((slide, position) => ({ ...slide, id: ids[position] })),
+        timerGroups: readDictionary(raw, "timerGroups", readGroup),
+        timers: readDictionary(raw, "timers", readTimer),
+        sources: readDictionary(raw, "sources", readSource),
+        results: isReadableResults ? (objectOr(raw.results) as Results) : {},
         resultsRevision: number(raw.resultsRevision, 0),
     };
+    if (raw.unreadable !== undefined) Object.assign(project, { unreadable: raw.unreadable });
+    return noting(project, isObject(raw.settings) ? { ...raw, settings: undefined } : raw, [
+        "settings",
+        "timerGroups",
+        "timers",
+        "sources",
+        "results",
+    ]);
+}
+
+/** A copy to read from, with unreadable values back in place and the content of damaged slides kept. */
+function withoutNotes(entry: unknown): unknown {
+    const raw = restored(entry);
+    if (!isObject(raw) || !isObject(entry) || !Array.isArray(entry.slides) || !Array.isArray(raw.slides)) return raw;
+    entry.slides.forEach((slide, position) => {
+        if (isObject(slide) && ArrayBuffer.isView(slide.damagedContent)) {
+            (raw.slides as Json[])[position].damagedContent = slide.damagedContent;
+        }
+    });
+    return raw;
 }
 
 export const emptyProject = (): Project => readProject({});
 
-/** Pretty-printed with sorted keys, like the Mac app writes it. */
-export function encodeProject(project: Project): string {
-    const sortKeys = (_: string, value: unknown) =>
-        isObject(value)
-            ? Object.fromEntries(
-                  Object.keys(value)
-                      .sort()
-                      .map((key) => [key, value[key]]),
-              )
-            : value;
-    return JSON.stringify(project, sortKeys, 2);
+const sortKeys = (_: string, value: unknown) =>
+    isObject(value)
+        ? Object.fromEntries(
+              Object.keys(value)
+                  .sort()
+                  .map((key) => [key, value[key]]),
+          )
+        : value;
+
+function encodeValue(value: unknown): string | undefined {
+    return JSON.stringify(value, sortKeys);
 }
+
+/** Pretty-printed with sorted keys, like the Mac app writes it. */
+export const encodeJson = (value: unknown): string => JSON.stringify(restored(value), sortKeys, 2);
 
 /** Applies a block JSON file (see docs/BLOCKS-EXAMPLE.md) to the project; returns the number of blocks. */
 export function importBlocks(project: Project, raw: unknown): number {
@@ -200,16 +408,26 @@ export function importBlocks(project: Project, raw: unknown): number {
     }
     let count = 0;
     for (const [position, value] of slides) {
-        const blocks = readBlocks(value);
+        const blocks = readList({ blocks: value }, "blocks", isBlock, readBlock);
         project.slides[Number(position) - 1].blocks = blocks;
         count += blocks.length;
     }
-    if (raw.timerGroups) project.timerGroups = readGroups(raw.timerGroups);
-    if (raw.timers) project.timers = readTimers(raw.timers);
-    if (raw.sources) project.sources = readSources(raw.sources);
+    const copy = { ...raw };
+    if (raw.timerGroups) project.timerGroups = readDictionary(copy, "timerGroups", readGroup);
+    if (raw.timers) project.timers = readDictionary(copy, "timers", readTimer);
+    if (raw.sources) project.sources = readDictionary(copy, "sources", readSource);
     if (raw.resetResultsKey) project.settings.resetResultsKey = keyField(keyList(raw.resetResultsKey));
     return count;
 }
+
+/** CSS color of a slide without a picture; undefined is black. */
+export function backgroundOf(slide: Slide | undefined): string | undefined {
+    const color = slide?.background?.color;
+    return typeof color === "string" && /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(color) ? color : undefined;
+}
+
+export const pictureOf = <T>(slide: Slide | undefined, assets: Record<string, T>): T | undefined =>
+    slide?.picture === undefined ? undefined : assets[slide.picture];
 
 // MARK: - Titles
 

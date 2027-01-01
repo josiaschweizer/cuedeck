@@ -87,8 +87,8 @@ final class StartModel {
         if let copy = OnlineFiles.localCopy(of: deckID) { return copy }
         let online = try OnlineDecks()
         let (content, revision) = try await online.load(deckID)
-        let pictures = try await online.loadPictures(of: content, deckID: deckID)
+        let media = try await online.loadMedia(of: content, deckID: deckID)
         let role = try await online.role(in: deckID)
-        return try OnlineFiles.create(deckID, content: content, revision: revision, role: role, pictures: pictures)
+        return try OnlineFiles.create(deckID, content: content, revision: revision, role: role, media: media)
     }
 }

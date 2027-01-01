@@ -1,6 +1,6 @@
 import AppKit
 
-/// Resolves the font family and weight from project.json. Missing fonts fall back to the system font,
+/// Resolves the font family and weight from the presentation. Missing fonts fall back to the system font,
 /// monospaced for mono families, so a Mac without Geist still shows evenly spaced digits.
 enum BlockFont {
     static func resolve(family: String?, weight: String?, size: CGFloat) -> NSFont {

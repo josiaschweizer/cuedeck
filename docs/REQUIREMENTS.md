@@ -71,18 +71,21 @@ The app runs on macOS 26 Tahoe, is written in Swift and SwiftUI, and needs neith
 
 ## Project file and data model
 
-A project is a single file with its own extension, technically a ZIP archive. It contains everything about the project: the slides and a JSON file with notes, blocks, timers and results. Key bindings are not part of the project but of the app settings on each Mac; they can be exported and imported separately. A ZIP stays a single file when sent via Teams or mail, whereas a macOS package would arrive as a folder.
+A project is a single file with its own extension, technically a ZIP archive. It contains everything about the project: the slides with notes and blocks, the pictures, timers and results. Key bindings are not part of the project but of the app settings on each Mac; they can be exported and imported separately. A ZIP stays a single file when sent via Teams or mail, whereas a macOS package would arrive as a folder.
 
 ```text
 VA-Presentation.cuedeck       (ZIP with its own extension)
-├── project.json              notes, blocks, timers, results, slide settings
-└── slides/01.svg … 33.svg    slides from Figma
+├── presentation.json         slide order, settings, timers, groups, sources
+├── results.json              timer results
+├── slides/<id>.json          one file per slide: notes, elements, animations
+└── media/<hash>.svg …        pictures, each stored once
 
 Settings (local, exportable separately)
 └── settings.json             key bindings, fade duration, screen assignment
 ```
 
-Positions and sizes are percentages of the slide (1920 × 1080), so they match on every screen.
+Positions and sizes are percentages of the slide (1920 × 1080), so they match on every screen. [FILE-FORMAT.md](FILE-FORMAT.md) describes the current format. The example below shows the values as
+planned at first, when everything was in one `project.json`.
 
 ```json
 {
@@ -165,7 +168,8 @@ Setup:
 
 ## Out of scope
 
-The app plays finished slides and does not edit them. Not planned:
+As of the analysis, the app plays finished slides and does not edit them. On 2027-01-01 Josia decided that Cuedeck should
+become a full presentation app with its own slides and animations; the file format is ready for it. Not planned at first:
 
 - Editing slide content or animations within slides; that stays in Figma, the app only cross-fades between slides
 - Windows, Linux, web or iPad; Janik and Ben rehearse with the deck in Figma Slides

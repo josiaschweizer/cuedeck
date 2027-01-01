@@ -4,6 +4,22 @@ import Foundation
 /// Minimal ZIP reader and writer without third-party code.
 /// Writes Deflate (or Stored when Deflate does not help), reads Stored and Deflate.
 nonisolated enum ZipArchive {
+    /// An entry as it lies in the archive.
+    struct Packed {
+        /// 0 is Stored, 8 is Deflate.
+        var method: UInt16
+        var crc: UInt32
+        var size: Int
+        var payload: Data
+    }
+
+    struct Contents {
+        var entries: [String: Data] = [:]
+        var packed: [String: Packed] = [:]
+        /// Entries that cannot be unpacked. They are not in `entries`.
+        var damaged: [String: Packed] = [:]
+    }
+
     enum ZipError: Error, LocalizedError {
         case corrupt(String)
         case unsupported(String)
@@ -18,19 +34,18 @@ nonisolated enum ZipArchive {
 
     // MARK: - Writing
 
-    static func write(_ entries: [String: Data]) throws -> Data {
+    /// `cache` holds media in packed form; they are copied instead of being compressed again.
+    static func write(_ entries: [String: Data], reusing cache: PackedMedia = PackedMedia()) throws -> Data {
+        guard entries.count <= Int(UInt16.max) else { throw ZipError.unsupported("zu viele Dateien") }
         var out = Data()
         var central = Data()
-        var count: UInt16 = 0
 
         for (name, raw) in entries.sorted(by: { $0.key < $1.key }) {
-            let crc = CRC32.checksum(raw)
-            var method: UInt16 = 8
-            // PNG is compressed already; trying again would only slow down saving.
-            var payload = name.hasSuffix(".png") ? raw : deflate(raw) ?? raw
-            if payload.count >= raw.count {
-                payload = raw
-                method = 0
+            let packed = cache[name] ?? pack(raw, name: name)
+            cache[name] = packed
+            let (method, crc, payload) = (packed.method, packed.crc, packed.payload)
+            guard out.count + payload.count < Int(UInt32.max) / 2, raw.count < Int(UInt32.max) else {
+                throw ZipError.unsupported("grösser als 2 GB")
             }
             let nameData = Data(name.utf8)
             let offset = UInt32(out.count)
@@ -69,9 +84,9 @@ nonisolated enum ZipArchive {
             central.append(le32: UInt32(0o100644) << 16)  // external attrs: rw-r--r--
             central.append(le32: offset)
             central.append(nameData)
-            count += 1
         }
 
+        let count = UInt16(entries.count)
         let centralOffset = UInt32(out.count)
         out.append(central)
         // End of central directory
@@ -86,10 +101,22 @@ nonisolated enum ZipArchive {
         return out
     }
 
+    private static func pack(_ raw: Data, name: String) -> Packed {
+        let crc = CRC32.checksum(raw)
+        if !MediaPath.isCompressed(name), let deflated = deflate(raw), deflated.count < raw.count {
+            return Packed(method: 8, crc: crc, size: raw.count, payload: deflated)
+        }
+        return Packed(method: 0, crc: crc, size: raw.count, payload: raw)
+    }
+
     // MARK: - Reading
 
-    static func read(_ data: Data) throws -> [String: Data] {
-        let bytes = [UInt8](data)
+    /// Fails only if the archive itself is broken; a single broken entry ends up in `damaged`.
+    static func read(_ data: Data) throws -> Contents {
+        try data.withUnsafeBytes { try read($0, of: data) }
+    }
+
+    private static func read(_ bytes: UnsafeRawBufferPointer, of data: Data) throws -> Contents {
         guard bytes.count >= 22 else { throw ZipError.corrupt("zu kurz") }
 
         // Find the end of central directory record; the archive comment is at most 64 KiB.
@@ -107,7 +134,7 @@ nonisolated enum ZipArchive {
 
         let total = Int(u16(bytes, eocd + 10))
         var cursor = Int(u32(bytes, eocd + 16))
-        var result: [String: Data] = [:]
+        var result = Contents()
 
         for _ in 0..<total {
             guard cursor + 46 <= bytes.count, u32(bytes, cursor) == 0x0201_4b50 else {
@@ -123,7 +150,8 @@ nonisolated enum ZipArchive {
             let localOffset = Int(u32(bytes, cursor + 42))
             guard cursor + 46 + nameLen <= bytes.count else { throw ZipError.corrupt("Name") }
             let name = String(decoding: bytes[(cursor + 46)..<(cursor + 46 + nameLen)], as: UTF8.self)
-            cursor += 46 + nameLen + extraLen + commentLen
+            let entrySize = 46 + nameLen + extraLen + commentLen
+            cursor += entrySize
 
             if name.hasSuffix("/") || name.hasPrefix("__MACOSX/") { continue }
             if flags & 0x1 != 0 { throw ZipError.unsupported("verschlüsselt") }
@@ -133,24 +161,31 @@ nonisolated enum ZipArchive {
             }
             let start = localOffset + 30 + Int(u16(bytes, localOffset + 26)) + Int(u16(bytes, localOffset + 28))
             guard start + compSize <= bytes.count else { throw ZipError.corrupt("Daten") }
-            let payload = Array(bytes[start..<(start + compSize)])
-
+            // A slice shares the archive's memory instead of copying every picture.
+            let payload = data[(data.startIndex + start)..<(data.startIndex + start + compSize)]
+            let packed = Packed(method: method, crc: u32(bytes, cursor - entrySize + 16), size: size, payload: payload)
             switch method {
-            case 0: result[name] = Data(payload)
-            case 8: result[name] = try inflate(payload, size: size)
+            case 0: result.entries[name] = payload
+            case 8:
+                guard let raw = inflate(payload, size: size), CRC32.checksum(raw) == packed.crc else {
+                    result.damaged[name] = packed
+                    continue
+                }
+                result.entries[name] = raw
             default: throw ZipError.unsupported("Methode \(method)")
             }
+            result.packed[name] = packed
         }
         return result
     }
 
     // MARK: - Helpers
 
-    private static func u16(_ bytes: [UInt8], _ i: Int) -> UInt16 {
+    private static func u16(_ bytes: UnsafeRawBufferPointer, _ i: Int) -> UInt16 {
         UInt16(bytes[i]) | UInt16(bytes[i + 1]) << 8
     }
 
-    private static func u32(_ bytes: [UInt8], _ i: Int) -> UInt32 {
+    private static func u32(_ bytes: UnsafeRawBufferPointer, _ i: Int) -> UInt32 {
         UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24
     }
 
@@ -168,15 +203,17 @@ nonisolated enum ZipArchive {
         return n > 0 ? Data(dst[0..<n]) : nil
     }
 
-    private static func inflate(_ src: [UInt8], size: Int) throws -> Data {
+    /// nil if the data is broken.
+    private static func inflate(_ packed: Data, size: Int) -> Data? {
         if size == 0 { return Data() }
-        guard !src.isEmpty else { throw ZipError.corrupt("leer") }
+        // Deflate reaches at most 1032:1; a larger size in the header is wrong and would only reserve memory.
+        guard !packed.isEmpty, size <= (packed.count + 1) * 1032 else { return nil }
         var dst = [UInt8](repeating: 0, count: size)
-        let n = src.withUnsafeBufferPointer { s in
-            compression_decode_buffer(&dst, size, s.baseAddress!, src.count, nil, COMPRESSION_ZLIB)
+        let n = packed.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> Int in
+            compression_decode_buffer(
+                &dst, size, src.bindMemory(to: UInt8.self).baseAddress!, packed.count, nil, COMPRESSION_ZLIB)
         }
-        guard n == size else { throw ZipError.corrupt("Entpacken") }
-        return Data(dst)
+        return n == size ? Data(dst) : nil
     }
 }
 

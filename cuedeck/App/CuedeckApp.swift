@@ -89,7 +89,7 @@ struct PresentationCommands: Commands {
             Button("Ergebnisse zurücksetzen …") { documentActions?.resetResults() }
                 .disabled(documentActions == nil)
             Divider()
-            Button("Sicherungen vor KI-Änderungen zeigen") { DeckBackups.showInFinder() }
+            Button("Sicherungen zeigen") { DeckBackups.showInFinder() }
         }
     }
 }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "vitest";
 import { makeBlock } from "@/lib/block-types";
 import { keyNames, readBindings, resolveKey, setProjectKeys } from "@/lib/keys";
-import { emptyProject, encodeProject, importBlocks, readProject, type Results } from "@/lib/project";
+import { emptyProject, encodeJson, importBlocks, readProject, type Results } from "@/lib/project";
 import { resizeFrame, snapFrame } from "@/lib/snapping";
 import { TimerStore, formatTime } from "@/lib/timers";
 import { readZip, writeZip } from "@/lib/zip";
@@ -32,20 +32,21 @@ test("ZIP archives survive writing and reading", async () => {
         "slides/präsi 1.svg": crypto.getRandomValues(new Uint8Array(3000)),
         "slides/empty.svg": new Uint8Array(0),
     };
-    assert.deepEqual(await readZip(await writeZip(entries)), entries);
+    assert.deepEqual(await readZip(await writeZip(entries)), { entries, damaged: {} });
     await assert.rejects(readZip(new Uint8Array(100)), /beschädigt/);
 });
 
-test("unknown fields are kept, malformed blocks are skipped", () => {
+test("unknown fields are kept, malformed blocks are set aside", () => {
     const project = readProject({
         future: 1,
         slides: [{ id: "a", file: "x.svg", extra: true, blocks: [{ type: "timer", glow: 2 }, 5, {}] }],
     });
-    const saved = JSON.parse(encodeProject(project));
+    const saved = JSON.parse(encodeJson(project));
     assert.equal(saved.future, 1);
     assert.equal(saved.slides[0].extra, true);
     assert.equal(saved.slides[0].blocks.length, 1);
     assert.equal(saved.slides[0].blocks[0].glow, 2);
+    assert.deepEqual(saved.slides[0].unreadable, { blocks: [5, {}] });
 });
 
 test("importing blocks for a missing slide fails", () => {
@@ -114,10 +115,10 @@ test("frames snap to the slide center and keep a minimum size", () => {
     assert(small.w > 0.5 && Math.abs(small.x + small.w - 30) < 1e-9);
 });
 
-test("clearing keys removes the field from project.json", () => {
+test("clearing keys removes the field", () => {
     const project = projectWithRace();
     setProjectKeys(project, "startGroup", "race", []);
-    assert.equal("startKey" in JSON.parse(encodeProject(project)).timerGroups.race, false);
+    assert.equal("startKey" in JSON.parse(encodeJson(project)).timerGroups.race, false);
     setProjectKeys(project, "startGroup", "race", ["g", "f5"]);
     assert.deepEqual(project.timerGroups.race.startKey, ["g", "f5"]);
 });

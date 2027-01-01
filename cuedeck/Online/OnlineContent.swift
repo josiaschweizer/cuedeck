@@ -1,12 +1,32 @@
-import CryptoKit
 import Foundation
 
 /// The shared part of a presentation, with pictures as SHA-256 hashes. Timer results are not part of it: several
 /// people rehearse, each with their own times.
 nonisolated struct OnlineContent: Codable, Equatable {
     struct SlideEntry: Codable, Equatable {
-        var slide: Slide
-        var hash: String
+        /// Without its picture's path: that follows from the hash, and older copies used other paths.
+        private(set) var slide: Slide
+        /// nil for a slide without a picture.
+        var hash: String?
+
+        init(slide: Slide, hash: String?) {
+            self.slide = slide
+            self.slide.picture = nil
+            self.slide.damagedContent = nil
+            self.hash = hash
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                slide: try container.decode(Slide.self, forKey: .slide),
+                hash: try container.decodeIfPresent(String.self, forKey: .hash))
+        }
+
+        /// Hashes of the picture and of all media in blocks.
+        var media: Set<String> {
+            Set(MediaPath.references(in: slide).compactMap(MediaPath.hash)).union(hash.map { [$0] } ?? [])
+        }
     }
 
     var name: String
@@ -21,6 +41,7 @@ nonisolated struct OnlineContent: Codable, Equatable {
         self.project.slides = []
         self.project.results = [:]
         self.project.resultsRevision = 0
+        self.project.unknownResultFields = [:]
         self.slides = slides
     }
 
@@ -28,44 +49,49 @@ nonisolated struct OnlineContent: Codable, Equatable {
         self.init(
             name: name, project: document.project,
             slides: document.project.slides.map { slide in
-                SlideEntry(slide: slide, hash: document.assets[slide.file].map(Self.hash) ?? "")
+                // An empty hash stands for a picture that is missing in the file; saving then reports it.
+                SlideEntry(slide: slide, hash: slide.picture.map { MediaPath.hash(in: $0) ?? "" })
             })
     }
 
-    static func hash(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    /// Hashes of all media.
+    var media: Set<String> {
+        let shared = (try? JSONValue(encoding: project)).map(MediaPath.references) ?? []
+        return slides.reduce(into: Set(shared.compactMap(MediaPath.hash))) { $0.formUnion($1.media) }
     }
 
-    /// `document` with this content. Results and files that are no slides stay.
-    func applied(to document: CuedeckDocument, pictures: [String: Data]) -> CuedeckDocument {
+    /// `document` with this content. Results and files that are no media stay.
+    func applied(to document: CuedeckDocument, media: [String: Data]) -> CuedeckDocument {
         var result = document
         result.project = project
         result.project.projectId = document.project.projectId
         result.project.results = document.project.results
         result.project.resultsRevision = document.project.resultsRevision
-        for slide in document.project.slides { result.assets[slide.file] = nil }
+        result.project.unknownResultFields = document.project.unknownResultFields
+        for slide in document.project.slides {
+            guard let content = slide.damagedContent, !content.isEmpty else { continue }
+            result.assets["\(DeckPackage.damagedFolder)\(slide.id).json"] = content
+        }
         for entry in slides {
-            result.project.slides.append(entry.slide)
-            result.assets[entry.slide.file] = pictures[entry.hash]
+            var slide = entry.slide
+            if let hash = entry.hash {
+                let path = Self.path(for: hash, data: media[hash])
+                slide.picture = path
+                result.assets[path] = result.assets[path] ?? media[hash]
+            }
+            for path in MediaPath.references(in: entry.slide) {
+                result.assets[path] = result.assets[path] ?? MediaPath.hash(in: path).flatMap { media[$0] }
+            }
+            result.project.slides.append(slide)
+        }
+        for path in (try? JSONValue(encoding: project)).map(MediaPath.references) ?? [] {
+            result.assets[path] = result.assets[path] ?? MediaPath.hash(in: path).flatMap { media[$0] }
         }
         return result
     }
 
-    /// Two people may import files with the same name; every slide gets its own path.
-    func withUniquePaths() -> OnlineContent {
-        var result = self
-        var used: Set<String> = []
-        for index in result.slides.indices {
-            let original = result.slides[index].slide.file
-            var path = original
-            var suffix = 2
-            while !used.insert(path).inserted {
-                path = "slides/\(suffix)-\(original.replacingOccurrences(of: "slides/", with: ""))"
-                suffix += 1
-            }
-            result.slides[index].slide.file = path
-        }
-        return result
+    static func path(for hash: String, data: Data?) -> String {
+        "\(MediaPath.folder)\(hash).\((data.flatMap { SlideFormat($0) } ?? .svg).rawValue)"
     }
 }
 
@@ -76,52 +102,45 @@ nonisolated struct OnlineChanges {
         var position: Int
     }
 
-    /// The top-level fields of project.json that are shared.
-    enum Field: CaseIterable {
-        case version
-        case settings
-        case timerGroups
-        case timers
-        case sources
-    }
-
     var name: String?
-    var fields: Set<Field>
+    /// Changed top-level fields of the project, also ones this app does not know; null for a removed one.
+    var fields: [String: JSONValue]
     var slides: [SlideChange]
     var removedSlides: [String]
+    /// Hashes of media that are not online yet.
+    var newMedia: Set<String>
 
     var isEmpty: Bool { name == nil && fields.isEmpty && slides.isEmpty && removedSlides.isEmpty }
     var changedSlideIDs: Set<String> { Set(slides.map(\.entry.slide.id)) }
 
     init(from base: OnlineContent, to current: OnlineContent) {
         name = current.name == base.name ? nil : current.name
-        fields = Set(Field.allCases.filter { !Self.isEqual($0, base.project, current.project) })
+        let (old, new) = (base.project.sharedFields, current.project.sharedFields)
+        fields = new.filter { old[$0.key] != $0.value }
+        for name in old.keys where new[name] == nil { fields[name] = .null }
         slides = current.slides.enumerated().compactMap { position, entry in
             let isUnchanged = base.slides.indices.contains(position) && base.slides[position] == entry
             return isUnchanged ? nil : SlideChange(entry: entry, position: position)
         }
         let kept = Set(current.slides.map(\.slide.id))
         removedSlides = base.slides.map(\.slide.id).filter { !kept.contains($0) }
+        newMedia = fields.isEmpty && slides.isEmpty ? [] : current.media.subtracting(base.media)
+    }
+}
+
+nonisolated extension ProjectModel {
+    /// Fields that belong to one device or are stored elsewhere.
+    private static let localFields = ["projectId", "slides", "results", "resultsRevision"]
+
+    /// The top-level fields that are shared online.
+    var sharedFields: [String: JSONValue] {
+        let fields = (try? JSONValue(encoding: self))?.objectValue ?? [:]
+        return fields.filter { !Self.localFields.contains($0.key) }
     }
 
-    private static func isEqual(_ field: Field, _ a: ProjectModel, _ b: ProjectModel) -> Bool {
-        switch field {
-        case .version: a.version == b.version
-        case .settings: a.settings == b.settings
-        case .timerGroups: a.timerGroups == b.timerGroups
-        case .timers: a.timers == b.timers
-        case .sources: a.sources == b.sources
-        }
-    }
-
-    static func copy(_ field: Field, from source: ProjectModel, to target: inout ProjectModel) {
-        switch field {
-        case .version: target.version = source.version
-        case .settings: target.settings = source.settings
-        case .timerGroups: target.timerGroups = source.timerGroups
-        case .timers: target.timers = source.timers
-        case .sources: target.sources = source.sources
-        }
+    /// Null stands for a field that was removed.
+    init(sharedFields: [String: JSONValue]) throws {
+        self = try JSONValue.object(sharedFields.filter { $0.value != .null }).decoded()
     }
 }
 
@@ -132,10 +151,8 @@ nonisolated extension OnlineContent {
     func merging(_ remote: OnlineContent, base: OnlineContent) -> OnlineContent {
         let mine = OnlineChanges(from: base, to: self)
         let theirs = OnlineChanges(from: base, to: remote)
-        var project = self.project
-        for field in theirs.fields.subtracting(mine.fields) {
-            OnlineChanges.copy(field, from: remote.project, to: &project)
-        }
+        let fields = project.sharedFields.merging(theirs.fields.filter { mine.fields[$0.key] == nil }) { $1 }
+        let project = (try? ProjectModel(sharedFields: fields)) ?? self.project
         let own = Dictionary(slides.map { ($0.slide.id, $0) }, uniquingKeysWith: { first, _ in first })
         let removed = Set(mine.removedSlides)
         let changed = mine.changedSlideIDs
@@ -146,14 +163,14 @@ nonisolated extension OnlineContent {
         }
         let known = Set((base.slides + remote.slides).map(\.slide.id))
         merged += slides.filter { !known.contains($0.slide.id) }
-        return OnlineContent(name: mine.name ?? remote.name, project: project, slides: merged).withUniquePaths()
+        return OnlineContent(name: mine.name ?? remote.name, project: project, slides: merged)
     }
 }
 
 nonisolated extension CuedeckDocument {
-    var picturesByHash: [String: Data] {
+    var mediaByHash: [String: Data] {
         Dictionary(
-            project.slides.compactMap { assets[$0.file] }.map { (OnlineContent.hash($0), $0) },
+            assets.compactMap { path, data in MediaPath.hash(in: path).map { ($0, data) } },
             uniquingKeysWith: { first, _ in first })
     }
 }

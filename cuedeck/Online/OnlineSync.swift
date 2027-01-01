@@ -24,6 +24,7 @@ final class OnlineSync {
     @ObservationIgnored private var document: Binding<CuedeckDocument>?
     @ObservationIgnored private var undoManager: UndoManager?
     @ObservationIgnored private var fileURL: URL?
+    @ObservationIgnored private var saving: DocumentSaving?
     @ObservationIgnored private var record: OnlineFiles.SyncRecord?
     @ObservationIgnored private var needsPull = false
     @ObservationIgnored private var worker: Task<Void, Never>?
@@ -32,13 +33,19 @@ final class OnlineSync {
 
     var canEdit: Bool { deckID == nil || role.canEdit }
 
-    func start(document: Binding<CuedeckDocument>, fileURL: URL?, undoManager: UndoManager?) {
+    /// `syncData` is the record that belongs to a document recovered after a crash.
+    func start(
+        document: Binding<CuedeckDocument>, fileURL: URL?, undoManager: UndoManager?, saving: DocumentSaving,
+        syncData: Data?
+    ) {
+        self.saving = saving
         self.document = document
         self.undoManager = undoManager
         self.fileURL = fileURL
-        guard deckID == nil, let id = OnlineFiles.deckID(of: fileURL), let record = OnlineFiles.record(for: id) else {
-            return
-        }
+        let recovered = syncData.flatMap { try? JSONDecoder().decode(OnlineFiles.SyncRecord.self, from: $0) }
+        guard deckID == nil, let id = OnlineFiles.deckID(of: fileURL),
+            let record = recovered ?? OnlineFiles.record(for: id)
+        else { return }
         deckID = id
         self.record = record
         role = record.role
@@ -113,14 +120,14 @@ final class OnlineSync {
         guard !changes.isEmpty else { return }
         state = .saving
         let revision = try await OnlineDecks().save(
-            changes, project: sent.project, pictures: document.wrappedValue.picturesByHash, to: deckID)
+            changes, media: document.wrappedValue.mediaByHash, to: deckID)
         var updated = record
         updated.base = sent
         if changes.name != nil, let fileURL { updated.fileName = fileURL.deletingPathExtension().lastPathComponent }
         // Otherwise somebody else saved in between, and their changes still have to be loaded.
         if revision == record.revision + 1 { updated.revision = revision } else { needsPull = true }
         self.record = updated
-        persist(updated, for: deckID)
+        persist(updated)
     }
 
     private func pull(_ deckID: UUID) async throws {
@@ -129,22 +136,23 @@ final class OnlineSync {
             let decks = try OnlineDecks()
             let (remote, revision) = try await decks.load(deckID)
             let currentRole = try await decks.role(in: deckID)
-            let known = document?.wrappedValue.picturesByHash ?? [:]
-            let pictures = try await decks.loadPictures(of: remote, deckID: deckID, known: known)
+            let known = document?.wrappedValue.mediaByHash ?? [:]
+            let media = try await decks.loadMedia(of: remote, deckID: deckID, known: known)
             guard self.deckID == deckID, !isPaused, let document, let content, var updated = record else {
                 needsPull = true
                 return
             }
             // Slides added while loading are not in `known`.
-            let all = pictures.merging(document.wrappedValue.picturesByHash) { first, _ in first }
+            let all = media.merging(document.wrappedValue.mediaByHash) { first, _ in first }
             let merged = currentRole.canEdit ? content.merging(remote, base: updated.base) : remote
-            if merged != content { apply(merged, pictures: all, to: document) }
+            let isDamaged = document.wrappedValue.project.slides.contains(where: \.isUntouchedDamage)
+            if merged != content || isDamaged { apply(merged, media: all, to: document) }
             updated.base = remote
             updated.revision = revision
             updated.role = currentRole
             role = currentRole
             record = updated
-            persist(updated, for: deckID)
+            persist(updated)
         } catch {
             needsPull = true
             throw error
@@ -153,20 +161,21 @@ final class OnlineSync {
 
     /// Undo restores whole snapshots of the document and would take back other people's work, so the undo history
     /// ends here.
-    private func apply(_ content: OnlineContent, pictures: [String: Data], to document: Binding<CuedeckDocument>) {
-        document.wrappedValue = content.applied(to: document.wrappedValue, pictures: pictures)
+    private func apply(_ content: OnlineContent, media: [String: Data], to document: Binding<CuedeckDocument>) {
+        document.wrappedValue = content.applied(to: document.wrappedValue, media: media)
         undoManager?.removeAllActions()
     }
 
     /// The document goes to disk before its record: after a crash in between, an older document with a newer record
     /// would look as if the user had taken back everybody's changes.
-    private func persist(_ record: OnlineFiles.SyncRecord, for deckID: UUID) {
-        DocumentAutosave.request(for: fileURL) {
-            do {
-                try OnlineFiles.write(record, for: deckID)
-            } catch {
-                log.error("Saving the sync record failed: \(error.localizedDescription)")
-            }
+    private func persist(_ record: OnlineFiles.SyncRecord) {
+        guard let document, let saving else { return }
+        do {
+            let data = try JSONEncoder().encode(record)
+            saving.documentChanged(document.wrappedValue, fileURL: fileURL)
+            saving.keepSyncData(data)
+        } catch {
+            log.error("Saving the sync record failed: \(error.localizedDescription)")
         }
     }
 

@@ -4,8 +4,7 @@ import Observation
 /// State of a running presentation, shared by the projector and the presenter view.
 @Observable
 final class PresentationController {
-    var slides: [Slide]
-    var assets: [String: Data]
+    private(set) var slides: [Slide]
     var fadeMs: Int
     private(set) var index: Int
     /// Digits typed for "number + Return".
@@ -29,15 +28,14 @@ final class PresentationController {
     @ObservationIgnored private(set) var slotLabels: [String: String]
 
     init(
-        project: ProjectModel, results: [String: Double?], assets: [String: Data], startIndex: Int,
-        keyBindings: KeyBindings
+        document: CuedeckDocument, results: [String: Double?], startIndex: Int, keyBindings: KeyBindings
     ) {
+        let project = document.project
         let slides = project.slides
         self.slides = slides
-        self.assets = assets
         self.fadeMs = project.settings.fadeMs
         self.index = 0
-        self.images = SlideImageCache(slides: slides.map { assets[$0.file] }, pixelWidth: 1920)
+        self.images = SlideImageCache(slides: document.surfaces, pixelWidth: 1920)
         self.timers = TimerStore(timers: project.timers, groups: project.timerGroups, results: results)
         self.sources = SourceHub(slots: project.sources)
         self.project = project
@@ -62,8 +60,6 @@ final class PresentationController {
     var nextSlide: Slide? { nextVisibleIndex.map { slides[$0] } }
     var nextVisibleIndex: Int? { Self.firstVisible(in: slides, from: index + 1, step: 1) }
     var previousVisibleIndex: Int? { Self.firstVisible(in: slides, from: index - 1, step: -1) }
-
-    var deck: [Data?] { slides.map { assets[$0.file] } }
 
     /// Slides likely needed after the current change.
     var prefetchIndices: [Int] {
@@ -121,10 +117,9 @@ final class PresentationController {
     }
 
     /// Takes over slide changes from the document (e.g. notes) without losing the current index.
-    func replaceSlides(_ newSlides: [Slide], assets newAssets: [String: Data]) {
-        slides = newSlides
-        assets = newAssets
-        images.update(slides: deck)
+    func replaceSlides(of document: CuedeckDocument) {
+        slides = document.project.slides
+        images.update(slides: document.surfaces)
         if !slides.indices.contains(index) { index = max(slides.count - 1, 0) }
     }
 

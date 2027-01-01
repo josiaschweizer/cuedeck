@@ -16,7 +16,7 @@ final class TimerStore {
     private(set) var timers: [String: TimerDef]
     private(set) var groups: [String: TimerGroup]
     private(set) var phases: [String: Phase] = [:]
-    /// Stopped times in seconds, as in project.json; nil means not stopped yet.
+    /// Stopped times in seconds, as in the presentation; nil means not stopped yet.
     private(set) var results: [String: Double?]
 
     @ObservationIgnored var onResultsChanged: (([String: Double?]) -> Void)?

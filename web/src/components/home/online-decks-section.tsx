@@ -69,8 +69,13 @@ export function OnlineDecksSection({ title, attempt }: OnlineDecksSectionProps) 
                     slideCount={deck.slideCount}
                     updatedAt={deck.updatedAt}
                     notes={[roleNotes[deck.role], unsaved.includes(deck.id) && "Änderungen noch nicht online"]}
-                    coverKey={deck.cover ?? ""}
-                    loadCover={async () => (deck.cover ? loadCover(deck.id, deck.cover) : undefined)}
+                    coverKey={`${deck.cover?.hash} ${deck.cover?.background}`}
+                    loadCover={async () =>
+                        deck.cover && {
+                            bytes: deck.cover.hash ? await loadCover(deck.id, deck.cover.hash) : undefined,
+                            background: deck.cover.background,
+                        }
+                    }
                     onRemove={() => attempt(() => remove(deck))}
                 />
             ))}

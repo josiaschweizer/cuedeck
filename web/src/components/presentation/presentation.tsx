@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { BlockContext, type BlockContextValue } from "@/components/stage/block-context";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { resolveKey, type PresentationAction, type ProjectAction } from "@/lib/keys";
-import type { Slide } from "@/lib/project";
+import { pictureOf, type Slide } from "@/lib/project";
 import { enterFullscreen, leaveFullscreen, openProjectorWindow } from "@/lib/projector-window";
 import { prefetchBitmaps } from "@/lib/slide-bitmaps";
 import { TimerStore, formatTime } from "@/lib/timers";
@@ -240,7 +240,7 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
     useEffect(() => {
         const afterNext = nextIndex === null ? null : visibleSlide(slides, nextIndex + 1, 1);
         const upcoming = [nextIndex, afterNext, previousIndex].map((i) =>
-            i === null ? undefined : assets[slides[i].file],
+            i === null ? undefined : pictureOf(slides[i], assets),
         );
         // Drawing a slide blocks the page for a moment, so it waits until the fade is over.
         const timeout = setTimeout(() => prefetchBitmaps(upcoming), fadeMs + 100);
@@ -253,7 +253,7 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
         <ProjectorView
             key="projector"
             slide={slide}
-            bytes={assets[slide.file]}
+            bytes={pictureOf(slide, assets)}
             fadeMs={fadeMs}
             isBlack={isBlack}
             isWindow={secondWindow !== null}
@@ -266,10 +266,10 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
         <PresenterView
             key="presenter"
             slide={slide}
-            bytes={assets[slide.file]}
+            bytes={pictureOf(slide, assets)}
             position={`${index + 1} / ${slides.length}`}
             nextSlide={nextSlide}
-            nextBytes={nextSlide && assets[nextSlide.file]}
+            nextBytes={pictureOf(nextSlide, assets)}
             digits={digits}
             notice={notice}
             timers={timers}

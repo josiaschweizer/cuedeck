@@ -5,7 +5,7 @@ import { SlideStage } from "@/components/stage/slide-stage";
 import { NotesText } from "./notes-text";
 import { Button } from "@/components/ui/button";
 import { displayKey, type GlobalAction, type PresentationAction } from "@/lib/keys";
-import type { Slide } from "@/lib/project";
+import { backgroundOf, type Slide } from "@/lib/project";
 import { formatTime, type Phase, type TimerStore } from "@/lib/timers";
 import { useTicking } from "@/lib/use-ticking";
 import { useDeck } from "@/state/deck-store";
@@ -55,7 +55,12 @@ export function PresenterView(props: PresenterViewProps) {
                     <Heading>Aktuelle Folie</Heading>
                     <div className="stage-fit min-h-0 flex-1">
                         <div>
-                            <SlideStage slideID={slide.id} bytes={props.bytes} blocks={slide.blocks} />
+                            <SlideStage
+                                slideID={slide.id}
+                                bytes={props.bytes}
+                                background={backgroundOf(slide)}
+                                blocks={slide.blocks}
+                            />
                         </div>
                     </div>
                 </section>
@@ -65,6 +70,7 @@ export function PresenterView(props: PresenterViewProps) {
                         <SlideStage
                             slideID={nextSlide?.id}
                             bytes={props.nextBytes}
+                            background={backgroundOf(nextSlide)}
                             blocks={nextSlide?.blocks ?? noBlocks}
                             maxWidth={680}
                         />

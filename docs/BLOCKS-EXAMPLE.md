@@ -1,6 +1,6 @@
-# Blocks in project.json – example
+# Blocks as JSON – example
 
-As of 2026-12-19. Since phase 4 blocks, timers and sources are edited in the app (palette, inspector, settings). They still live in `project.json`, and loading them from a JSON file still works, e.g. for positions measured in Figma. There are two ways to get them into a project from a file.
+As of 2026-12-19. Since phase 4 blocks, timers and sources are edited in the app (palette, inspector, settings). They are stored as JSON in the file, and loading them from a JSON file still works, e.g. for positions measured in Figma. There are two ways to get them into a project from a file.
 
 ## Option 1 (recommended): "Bausteine aus JSON laden …"
 
@@ -16,18 +16,19 @@ Rules when loading:
 - `resetResultsKey` (optional) sets a key for "reset results".
 - Errors (invalid JSON, slide does not exist) appear in red in the status bar; the project then stays unchanged.
 
-## Option 2: edit project.json inside the .cuedeck archive
+## Option 2: edit the files inside the .cuedeck archive
 
-A `.cuedeck` file is a ZIP. Close the project in Cuedeck first.
+A `.cuedeck` file is a ZIP (see [FILE-FORMAT.md](FILE-FORMAT.md)). Close the project in Cuedeck first.
 
 ```sh
 mkdir /tmp/deck && cd /tmp/deck
-unzip ~/Desktop/VA.cuedeck          # project.json and slides/
-open -e project.json                # edit
-zip -X -r ~/Desktop/VA-new.cuedeck project.json slides
+unzip ~/Desktop/VA.cuedeck
+open -e presentation.json           # slide order, timers, groups, sources
+open -e slides/<id>.json            # one slide with its blocks
+zip -X -r ~/Desktop/VA-new.cuedeck .
 ```
 
-In `project.json`, blocks live in `slides[i].blocks` (the second slide is `slides[1]`); timers, groups and sources are top-level, exactly as in the example file under `timerGroups`, `timers`, `sources`.
+Blocks are in the `blocks` of a slide's file; the order of the slides is in `slides` in `presentation.json`.
 
 ## Example: race on slide 02, recap on slide 32
 

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The editor's slide: the same stage as on the projector, with the block editor on top while editing is allowed.
 struct EditableSlideStage: View {
-    let deck: [Data?]
+    let deck: [SlideSurface]
     let index: Int
     let blocks: [Block]
     let isEditable: Bool

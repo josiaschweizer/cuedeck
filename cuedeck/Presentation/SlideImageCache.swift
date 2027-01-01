@@ -8,7 +8,7 @@ private let log = Logger(subsystem: "ch.josia.cuedeck", category: "SlideImageCac
 /// renders each SVG slide once at projector resolution (≈ 100–200 ms), after which a slide change is only a
 /// Core Animation cross-fade. The most recently used slides are cached; neighbors are rendered ahead.
 final class SlideImageCache {
-    private var slides: [Data?]
+    private var slides: [SlideSurface]
     /// Bitmap width in pixels (projector resolution, fitted to 16:9).
     private(set) var pixelWidth: Int
     private let maxImages = 8
@@ -20,7 +20,7 @@ final class SlideImageCache {
     private var generation = 0
     private let snapshotter = SlideSnapshotter()
 
-    init(slides: [Data?], pixelWidth: Int) {
+    init(slides: [SlideSurface], pixelWidth: Int) {
         self.slides = slides
         self.pixelWidth = max(pixelWidth, 640)
     }
@@ -34,7 +34,8 @@ final class SlideImageCache {
     /// Returns a slide's bitmap, rendering it if needed (one at a time, never in parallel).
     func image(_ index: Int) async -> CGImage? {
         if let image = cached(index) { return image }
-        guard slides.indices.contains(index), let data = slides[index] else { return nil }
+        guard slides.indices.contains(index) else { return nil }
+        guard let data = slides[index].data else { return slides[index].colorImage }
         if let running = inFlight[index] { return await running.value }
 
         let requestGeneration = generation
@@ -72,7 +73,7 @@ final class SlideImageCache {
     }
 
     /// Slides changed (e.g. re-imported): drops only the bitmaps that changed.
-    func update(slides newSlides: [Data?]) {
+    func update(slides newSlides: [SlideSurface]) {
         guard newSlides != slides else { return }
         for index in images.keys where !newSlides.indices.contains(index) || newSlides[index] != slides[index] {
             images[index] = nil

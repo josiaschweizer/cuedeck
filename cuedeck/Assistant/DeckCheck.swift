@@ -12,7 +12,11 @@ struct DeckCheck: Encodable {
         if project.slides.isEmpty { problems.append("The presentation has no slides.") }
         for (index, slide) in project.slides.enumerated() {
             let place = "Slide \(index + 1)"
-            checkPicture(document.assets[slide.file], place)
+            if slide.damagedContent != nil {
+                problems.append("\(place): the slide is damaged; its original content is kept in the file.")
+            } else if slide.picture != nil {
+                checkPicture(document.picture(of: slide), place)
+            }
             checkBlocks(of: slide, place, in: project)
         }
         checkTimers(project)
@@ -36,9 +40,14 @@ struct DeckCheck: Encodable {
         if Set(slide.blocks.map(\.id)).count < slide.blocks.count {
             problems.append("\(place): several blocks have the same id.")
         }
+        let ids = Set(slide.blocks.map(\.id))
+        for step in slide.animations where !ids.contains(step.element) {
+            hints.append("\(place): animation \(step.id) refers to a block that does not exist.")
+        }
         for block in slide.blocks {
             let name = "\(place), block \(block.id)"
-            if block.w <= 0 || block.h <= 0 || block.x < -0.5 || block.y < -0.5 || block.x + block.w > 100.5
+            if (block.w <= 0 || block.h <= 0) && block.type != "line" || block.x < -0.5 || block.y < -0.5
+                || block.x + block.w > 100.5
                 || block.y + block.h > 100.5
             {
                 problems.append("\(name): reaches outside the slide.")
@@ -53,6 +62,8 @@ struct DeckCheck: Encodable {
                 if block.source.flatMap({ project.sources[$0] }) == nil {
                     problems.append("\(name): device \"\(block.source ?? "")\" does not exist.")
                 }
+            case "text", "shape", "line", "image":
+                hints.append("\(name): \(block.type) blocks are stored but not drawn yet.")
             default: problems.append("\(name): unknown type \"\(block.type)\".")
             }
         }

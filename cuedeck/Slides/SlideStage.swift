@@ -24,7 +24,7 @@ struct SlideStage<Content: View>: View {
 }
 
 extension SlideStage where Content == DeckView {
-    init(deck slides: [Data?], index: Int?, blocks: [Block] = []) {
+    init(deck slides: [SlideSurface], index: Int?, blocks: [Block] = []) {
         self.blocks = blocks
         self.transitionKey = index ?? -1
         self.content = DeckView(slides: slides, index: index)
