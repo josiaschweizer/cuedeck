@@ -77,7 +77,7 @@ struct SettingsView: View {
                 Text(
                     "Diese Tasten gehören zum Projekt und werden in der .cuedeck-Datei gespeichert. Sie haben Vorrang, "
                         + "solange ihre Aktion möglich ist (Stopp z. B. nur, während der Timer läuft); sonst gilt die "
-                        + "Belegung oben. Timer, Gruppen und Quellen werden im Inspektor des Projekts angelegt."
+                        + "Belegung oben. Timer, Gruppen und Quellen werden im Dokumentfenster angelegt (Präsentation › Timer und Gruppen)."
                 )
             }
         } else {

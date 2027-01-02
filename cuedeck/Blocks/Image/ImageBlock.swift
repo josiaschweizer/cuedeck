@@ -59,7 +59,8 @@ struct ImageBlock: BlockDefinition {
 
     let presets = [
         BlockPreset(
-            id: "image", title: "Bild", systemImage: "photo", size: CGSize(width: 800, height: 450), needsFile: true)
+            id: "image", title: "Bild", systemImage: "photo", size: CGSize(width: 800, height: 450),
+            group: .media, key: ToolKey(character: "b"), keywords: "Foto Grafik PNG SVG", needsFile: true)
     ]
 
     let properties: [PropertyDescription] = [

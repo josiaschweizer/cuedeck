@@ -42,7 +42,9 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
 | `App/` | App entry point, scenes, menu commands |
 | `Document/` | `.cuedeck` file format: `CuedeckDocument`, `DeckPackage`, `ProjectModel`, `Slide`, `Block`, `ZipArchive`; working folder: `WorkingCopy`, `DocumentSaving` |
 | `Start/` | Start window: recent local and online presentations, new, open, shared link, account |
-| `Views/` | Editor window (`DocumentView`) |
+| `Commands/` | The one list of all commands (`EditorCommands`) behind menus, floating bar and search; editor modes |
+| `Editor/` | Window state (`EditorState`) and actions (`EditorActions`), floating bar, block editing, inspector, animation steps |
+| `Views/` | Editor window (`DocumentView`, `SlideCanvas`) |
 | `Slides/` | Slide rendering: `SlideStage` (editor stage + block overlay), `SceneStage` (stage while presenting, with transitions), `DeckWebView`, `SlideView` |
 | `Blocks/` | Everything on a slide, one folder per type behind `BlockDefinition`; shared code never asks for a type (see `docs/BLOCKS.md`) |
 | `Presentation/` | Running presentation: controller, session/windows, projector and presenter views, key routing, timers, bitmap cache |
@@ -58,6 +60,7 @@ Key principles:
 - Block positions and sizes are percentages of the 1920 × 1080 slide.
 - The projector and presenter view show pre-rendered bitmaps (`SlideImageCache`), never live WebKit SVGs,
   because Figma's full-slide blur filters are too slow to redraw on every slide change.
+- A command of the editor gets one entry in `EditorCommands`, never its own menu item or button.
 - Key bindings are a table in `KeyRouter`, not scattered checks, so they can become configurable (F19).
 - The file format must stay backward compatible: new fields are optional, and model types read and write through
   `FieldReader` and `FieldWriter`, so unknown fields survive. Repeat changes in `web/src/lib/project.ts` and

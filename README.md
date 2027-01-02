@@ -32,33 +32,39 @@ More documents:
 - Document app with its own file type `.cuedeck` (type id `ch.josia.cuedeck.project`, MIME `application/x-cuedeck`). Save with ⌘S, autosave afterwards. Finder shows "Cuedeck-Projekt".
 - Start window (at launch, after closing the last presentation, ⇧⌘O): recent files (laptop icon) and online presentations (cloud icon) in one list, new presentation, open file, shared link and account. Presentations opened before are listed without internet too. Code in `cuedeck/Start/`.
 - **Claude and ChatGPT** can do everything in the running app: import exported slides, design slides with all elements, take over notes and blocks from Figma, set up timers and keys, look at slides and check for mistakes. Backups are saved before. See [docs/AI.md](docs/AI.md).
-- Import slides: several PNGs or SVGs or a folder, ordered by file name. Slide list with thumbnails on the left, slide on the right, notes field per slide below.
-- Replace a slide: right-click a slide in the list or menu **Präsentation › Folie ersetzen …**, pick one PNG or SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
+- Import slides (menu **Folie** or ⌘K): several PNGs or SVGs or a folder, ordered by file name.
+- **Editor window**: slides on the left, the slide in the middle, a small floating bar below it. Three modes change only the view, never the presentation; the last one is used again:
+  - *Einfach* (⌘1): slide and notes, no inspector, a bar with the basics.
+  - *Design* (⌘2): all tools, an inspector for the selection; notes behind a button at the bottom.
+  - *Animation* (⌘3): the steps of the slide in place of the notes; the inspector has the settings of the step, or the transition if nothing is selected.
+- **Floating bar**: selection, text, shapes, image, live blocks, search and modes. Keys while the slide has the focus: V selection, T text, R rectangle, O ellipse, L line, ⇧L arrow, B image. A tool is then drawn on the slide (⇧ square, or 45 degree steps for lines), placed with a click, or put in the center with ↩; Esc puts it away. Dragging a tool onto the slide works too.
+- **Search** (⌘K): inserts blocks, runs every command, jumps to slides by number, text or notes, finds timers and devices. ↑ ↓ choose, ↩ runs, Esc closes. Recent entries come first.
+- Replace a slide: right-click a slide in the list or menu **Folie › Folienbild ersetzen …**, pick one PNG or SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
 - Present with ⌘↩ (toolbar or menu "Präsentation"), starting at the current slide.
 - Projector: borderless full screen on the second screen (otherwise the main screen), black, fitted to 16:9, cursor hidden, cross-fade (default 300 ms from `settings.fadeMs`).
 - Presenter view: large current slide, small next slide, notes, clock, elapsed time, counter "12 / 33", swap screens. Bold and italic text in notes (Markdown, as Figma writes it) is shown as such. Both editors show it too: a click on the notes edits the text, ⌘B and ⌘I (Ctrl in the browser on other systems) format the selection. The line between slide and notes can be dragged, a double click resets it; the Mac app and the browser each remember the height.
 - Connecting or disconnecting a screen rearranges the windows automatically.
-- Hide a slide: toolbar button (eye), right-click in the slide list or **Präsentation › Folie ausblenden**. Hidden slides are dimmed with an eye icon in the list and skipped while presenting (a direct jump with number + ↩ still reaches them).
+- Hide a slide: right-click in the slide list, **Folie › Folie ausblenden** or ⌘K. Hidden slides are dimmed with an eye icon in the list and skipped while presenting (a direct jump with number + ↩ still reaches them).
 - Prototype lab (menu Window › Prototyp-Labor, ⇧⌘L): iPhone via USB, window capture (AirPlay), SVG comparison native vs. WebKit.
 - **Blocks** (phase 3) form a live layer above the slide, positioned in percent of the 16:9 stage, identical at any resolution. They cross-fade with the slide while the live picture keeps running. Visible in the editor (static), on the projector and in the presenter view (current and next slide).
 - **Timer block:** stopwatch without limit, displayed as m:ss. Every timer belongs to a group; the group's start key starts all its timers, each timer has its own stop key (pressed again, the timer resumes from the stopped time; the result only counts from the next stop), reset per group. State is central in `TimerStore`, so projector and presenter view show exactly the same time. Text style (font family, weight, size, letter spacing, color, alignment) comes from the file in slide pixels.
 - **Result block:** shows a timer's stopped time on another slide, "?:??" before that. Results are saved immediately when stopped (journal file, see decisions). "Ergebnisse zurücksetzen …" in the Präsentation menu (editor) and as a button in the presenter view, both with confirmation.
 - **Screen block:** shows a source slot live (iPhone via USB or window capture, e.g. AirPlay), fill mode `fill`/`fit`, corner radius and an optional Dynamic Island capsule adjustable. The picture extends 1 slide pixel past the block on every side and uses circular corners like the SVG, so no hairline of the slide's placeholder shows between picture and phone frame. Each slot has a main and a fallback source, switchable by key. Connects by itself when plugged in (otherwise retries every 2 s). Several blocks and views share one capture per source. Without a signal: "nicht verbunden".
 - The presenter view also shows all timers (running in green, stopped in bold) and the state of each source slot (connected, USB/window, device name, fallback active).
-- **Designing slides:** "Neue Folie" below the slide list (⇧⌘N) adds a blank slide with a background color. Slides can be duplicated, deleted (right-click or menu **Präsentation**) and reordered by dragging in the list. Slides with a picture from Figma take the same elements on top.
-- **Elements** come from the palette above the slide: text, rectangle, ellipse, line, arrow, image, timer, result, screen. Click adds one in the slide center, dragging drops it where it lands. Pictures (PNG, JPEG, SVG and others) and text can also be dropped or pasted.
+- **Designing slides:** "Neue Folie" below the slide list (⇧⌘N) adds a blank slide with a background color. Slides can be duplicated, deleted (right-click or menu **Folie**) and reordered by dragging in the list. Slides with a picture from Figma take the same elements on top.
+- **Elements** come from the floating bar or the search: text, rectangle, ellipse, line, arrow, image, timer, result, screen. Pictures (PNG, JPEG, SVG and others) and text can also be dropped or pasted.
   - Text is written on the slide (double click or ↩), with several lines, bullets ("- ") and bold, italic or colored words (⌘B, ⌘I or the inspector). Meanwhile all keys belong to the text; Esc ends writing.
   - Lines and arrows are changed by dragging their ends, ⇧ keeps them at steps of 45 degrees.
   - A double click on a picture crops it: the handles move the frame, dragging moves the picture behind it.
 - **Selecting and arranging:** click, ⇧ click or a frame drawn on the empty slide. Move and resize with snapping to the slide and to other blocks (⌥ off), arrow keys 1 px (⇧ 10 px), ⌘D duplicates, ⌫ deletes, ⌘C ⌘X ⌘V within a slide, to other slides and other presentations. Align, distribute, bring forward and back in the inspector and the menu **Anordnen**. A new timer or screen block uses the first timer or device of the project, or creates one. Every action is one undo step.
-- **Inspector** (right side panel, toolbar button to hide it), four tabs. *Baustein*: position and size in slide pixels, the properties of the selected block's type, order, alignment and opacity, and a list of all elements on the slide with the front one first. Without a selection also the slide's background color. *Timer*: groups (name, start and reset keys), timers (name, group, stop/resume keys, current result), reset-results keys. *Geräte*: the project's device numbers ("Gerät 1", "Gerät 2", …), add or remove a number, and a button to the device manager. Changes apply at once and are saved in the document; text fields apply on ↩ or when leaving the field, color wells after a short pause, so typing is not one undo step per letter.
-- **Animations** (inspector tab *Animation*): blocks appear, disappear, move, change size or opacity, pulse, or dim the others. Each step starts on click, with or after the step before, and has a duration, delay and curve. Texts can appear line by line. Steps are reordered by dragging; "Vorschau" plays them on the slide. Numbers on the slide show which click animates a block. The target of a movement is a violet frame that can be dragged.
+- **Inspector** (right side panel, ⌥⌘I): shows what fits the mode and the selection. *Design*: position and size in slide pixels, the properties of the selected block's type, order, alignment and opacity, for a timer or result also its timer and group (names and keys), and a list of all elements on the slide with the front one first; without a selection the slide's background. All timers and groups, and the device numbers of the presentation, open from there, from the menu **Präsentation** or with ⌘K. Changes apply at once and are saved in the document; text fields apply on ↩ or when leaving the field, color wells after a short pause, so typing is not one undo step per letter.
+- **Animations** (mode *Animation*): blocks appear, disappear, move, change size or opacity, pulse, or dim the others. Each step starts on click, with or after the step before, and has a duration, delay and curve. Texts can appear line by line. Steps are reordered by dragging; "Vorschau" plays them on the slide. Numbers on the slide show which click animates a block. The target of a movement is a violet frame that can be dragged.
 - While presenting, "next" runs the steps before it changes the slide; during a running step it only ends that step. "Back" goes back one step. The presenter view shows "Schritt 2 von 5" and what the next press brings.
-- **Transitions** (inspector without a selection, *Übergang zu dieser Folie*): every slide can come in by cross-fade, push, cover, wipe, magic move or without any, with its own direction, duration and curve. Without a setting the cross-fade of the presentation is used. "Auf alle Folien anwenden" copies the transition to all slides, "Vorschau" plays it on the slide. A small symbol in the slide list marks slides with a transition.
+- **Transitions** (mode *Animation* without a selection, *Übergang zu dieser Folie*): every slide can come in by cross-fade, push, cover, wipe, magic move or without any, with its own direction, duration and curve. Without a setting the cross-fade of the presentation is used. "Auf alle Folien anwenden" copies the transition to all slides, "Vorschau" plays it on the slide. A small symbol in the slide list marks slides with a transition.
 - **Magic move** («Zauberbewegen»): blocks that are on both slides move to their new place and change size, opacity, color, corner radius and font size on the way; all others fade. Easiest way: duplicate a slide and change the copy. Blocks belong together by their id, otherwise by the same content if it is there only once. A live iPhone picture goes on while it moves.
 - **Going on by itself** (*Weiter zur nächsten Folie*): a slide can go on some time after its last step. A key press always comes first, a black projector stops the clock, and after going back nothing happens by itself. The presenter view shows the time that is left.
 - "Next" during a transition shows the new slide at once. "Back" plays the transition backwards, a jump by number cross-fades.
-- **Device manager** (toolbar button «Geräte», menu Window › Gerätemanager …, ⇧⌘I): every iPhone this Mac has seen, with a connected dot. Reorder by dragging or arrows; position N is "Gerät N". New phones are appended, unplugged ones can be removed. Stored app-wide in the user defaults, so a phone keeps its number across replugging and projects. Screen blocks pick "Gerät 1", "Gerät 2", … in the inspector.
+- **Device manager** (menu Window › Gerätemanager …, ⇧⌘I): every iPhone this Mac has seen, with a connected dot. Reorder by dragging or arrows; position N is "Gerät N". New phones are appended, unplugged ones can be removed. Stored app-wide in the user defaults, so a phone keeps its number across replugging and projects. Screen blocks pick "Gerät 1", "Gerät 2", … in the inspector.
 - **Settings** (⌘,, menu Cuedeck › Einstellungen): all presentation actions with any number of keys each. "Taste drücken" records the next key, including Esc, Space, Page Up/Down, F5, B and period from a clicker. Keys used by more than one action are marked orange with the other actions listed. "Standard wiederherstellen", "Exportieren …" and "Importieren …" (`settings.json`). The lower part shows the keys of the project in the front window (groups, timers, source slots, reset results) and edits them in that document.
 - Blocks can still be loaded from a JSON file via **Präsentation › Bausteine aus JSON laden …** (see [docs/BLOCKS-EXAMPLE.md](docs/BLOCKS-EXAMPLE.md)), handy for positions measured in Figma. Unknown block types and broken entries are skipped instead of making the file unreadable.
 
@@ -145,6 +151,9 @@ In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while th
 | 01-02 | Flat stage while presenting | Pictures and blocks of both slides lie in one list (`SceneStage`) instead of one view per slide. Only so can a block move over to the next slide and keep its view; a live picture would start anew otherwise. |
 | 01-02 | A change waits for the picture | The old slide stays until the bitmap of the new one is ready, so nothing flashes black. Before, blocks of the old slide vanished at once. |
 | 01-02 | Magic move from property descriptions | What can change gradually follows from the kinds of the properties (numbers, colors, areas). Shared code still never asks for a type; only text adds a rule for its line breaks. Anything else, such as other words, fades from one block to the other on the way. |
+| 01-02 | One list of commands | Menus, floating bar and search show the same `EditorCommand`s. Before, commands were spread over toolbar, menus and palette; now a new command or block type appears everywhere by itself. |
+| 01-02 | Modes instead of tabs | Josia's wish: a calm window with a small bar like in Figma. A mode is a property of the window, not of the file. |
+| 01-02 | One file dialog per window | SwiftUI shows only one file importer per view, so the dialog has a purpose (`FilePurpose`) instead of several importers on different views. |
 | 01-01 | Editor shows the designed state | Otherwise a block that disappears could not be edited. Thumbnails show the slide after its last step. |
 | 01-01 | Text with markup | Bold, italic, color and bullets are stored as markup in one string, as the notes already do. It is readable in the file and easy for AI apps to write. |
 
@@ -152,9 +161,13 @@ In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while th
 
 Everything under `cuedeck/` is part of the app target automatically.
 
+**Commands/**
+- `EditorCommand.swift`, `EditorCommands.swift` – the one list of all commands; menus, floating bar and search read from it. Insert commands come from `BlockRegistry`.
+- `EditorMenus.swift` – the menu bar. `CommandSearch.swift`, `SearchPanel.swift` – the search (⌘K). `EditorMode.swift` – the three modes.
+
 **App/**
 - `BundledFonts.swift` – registers the bundled Geist fonts at launch.
-- `CuedeckApp.swift` – entry point: `DocumentGroup` for `.cuedeck` documents, the "Prototyp-Labor" window (⇧⌘L) and the "Präsentation" menu with "Präsentieren" (⌘↩).
+- `CuedeckApp.swift` – entry point: `DocumentGroup` for `.cuedeck` documents, the "Prototyp-Labor" window (⇧⌘L) and the menus.
 
 **Document/**
 - `CuedeckDocument.swift` – `FileDocument` for `.cuedeck`: the open presentation with its media, defines `UTType.cuedeck`.
@@ -193,7 +206,8 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `DeckBackups.swift`, `FolderAccess.swift`, `OpenDecks.swift` – backups, access to folders, the open document windows.
 
 **Views/**
-- `DocumentView.swift` – main window: slide list with thumbnails (hidden slides dimmed), block palette, editable slide, notes field, inspector, keyboard navigation and block keys, slide import, starting the presentation.
+- `DocumentView.swift` – main window: slide list with thumbnails (hidden slides dimmed), editable slide, and below and beside it what the mode needs; opening, saving and syncing.
+- `SlideCanvas.swift` – the slide with the floating bar and the search, keyboard focus. `EditorStatusBar.swift`, `EditorDialogs.swift` – the line at the bottom; file dialog, sheets and questions.
 - `ConflictDialog.swift` – asks which state to keep when the file and the working folder both changed.
 - `FlowLayout.swift` – wrapping layout for key chips.
 
@@ -203,15 +217,16 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `BlockArrangement.swift` – align, distribute, bring forward and back.
 - `DocumentTextView.swift` – base of the text fields for notes and text blocks; changes go to the document, which has the undo.
 - `SlideSelection.swift` – the selected blocks and what is being edited on the slide.
-- `BlockEditorLayer.swift` – selection, outlines, moving, handles, snapping guides, drop target for the palette, files and text.
+- `BlockEditorLayer.swift` – selection, outlines, moving, handles, snapping guides, drop target for tools, files and text.
 - `BlockSnapping.swift`, `ResizeHandle.swift` – snapping to slide and block edges, the eight handles.
 - `BlockClipboard.swift` – blocks on the pasteboard with their pictures, timers and animations.
-- `AnimationInspector.swift`, `AnimationPreset.swift` – the steps of the slide and their settings.
+- `EditorState.swift`, `EditorActions.swift` – state of a window that is not part of the presentation; everything the user can do in it.
+- `AnimationStepsPane.swift`, `AnimationStepForm.swift`, `AnimationPreset.swift` – the steps below the slide, the settings of one step, new steps.
 - `AnimationPreview.swift`, `AnimationTargetOverlay.swift` – plays the steps in the editor; the draggable target of a movement.
 - `TransitionSection.swift`, `TransitionPreview.swift` – transition and automatic advance of the slide; plays the transition in the editor.
-- `BlockPalette.swift` – the presets of all block types, click or drag.
+- `FloatingBar.swift`, `ToolLayer.swift` – tools and modes below the slide; drawing a new block.
 - `SlideEditing.swift`, `ProjectEditor.swift` – add, move, nudge, duplicate, delete, hide slide; every change through the document binding with an undo name.
-- `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `DeviceSlotsView.swift` – the inspector and its other tabs.
+- `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `DeviceSlotsView.swift` – the inspector; all timers and devices of the presentation in sheets.
 - `NotesPane.swift`, `NotesTextView.swift` – notes below the slide with the draggable line, and the text field with bold and italic text.
 - `CommitTextField.swift`, `DeferredColorPicker.swift` – inputs that write once instead of per keystroke or per color step.
 
@@ -292,18 +307,18 @@ Outside `cuedeck/`: `CLAUDE.md`, `.swift-format`, `Cuedeck-Info.plist` (document
 
 ## Testing phase 4
 
-1. Build and run (⌘R), open a project with slides. The inspector is on the right, the palette above the slide.
-2. Click **Timer** in the palette: a timer block "0:00" appears in the slide center and is selected. The *Timer* tab now has "Gruppe 1" and "Timer 1".
+1. Build and run (⌘R), open a project with slides. In the mode *Design* the inspector is on the right, the floating bar below the slide.
+2. Search for **Timer** (⌘K, ↩): a timer block "0:00" appears in the slide center and is selected. The inspector now has "Gruppe 1" and "Timer 1".
 3. Drag the block: it follows the mouse and snaps to the slide center (pink line). Hold ⌥: no snapping. Drag a corner handle: the size changes.
 4. Arrow keys move the block by 1 px, ⇧ + arrow by 10 px; the X/Y fields in the inspector follow. ⌘Z undoes step by step ("Baustein verschieben" in the Edit menu), ⇧⌘Z redoes.
-5. Drag **Bildschirm** from the palette onto the slide: a phone-sized block appears where it was dropped, with slot "iPhone 1". In the inspector set "Einpassen", radius 0, island off, a background color.
+5. Drag **Bildschirm** from the floating bar onto the slide: a phone-sized block appears where it was dropped, with slot "iPhone 1". In the inspector set "Einpassen", radius 0, island off, a background color.
 6. Select the timer block: set font Geist, weight Bold, size 120, a color, alignment left. The slide shows it at once.
 7. ⌘D duplicates the selected block, ⌫ deletes it, Esc deselects. Clicking empty slide area deselects too.
 8. Save (⌘S), close, reopen: positions, sizes and styles are exactly the same.
-9. Toolbar eye button: the slide is dimmed in the list with an eye icon. Present from the slide before it: "next" skips it. Unhide via right-click.
+9. **Folie › Folie ausblenden**: the slide is dimmed in the list with an eye icon. Present from the slide before it: "next" skips it. Unhide via right-click.
 10. ⌘, opens the settings. At "Weiter", click "Taste drücken" and press the clicker button (or F5): it appears as a chip. Assign B to "Bildschirme tauschen": both rows warn in orange. Remove it again.
 11. "Exportieren …" writes `settings.json`; change a key, "Importieren …" restores it. "Standard wiederherstellen" brings back the defaults.
-12. The lower part of the settings shows the open project's keys (e.g. after **Bausteine aus JSON laden …** with `docs/blocks-example.json`: G, R, 1, 2, A, D). Add "pagedown" as a second stop key of FindMySpot; it also appears in the inspector's *Timer* tab.
+12. The lower part of the settings shows the open project's keys (e.g. after **Bausteine aus JSON laden …** with `docs/blocks-example.json`: G, R, 1, 2, A, D). Add "pagedown" as a second stop key of FindMySpot; it also appears in **Präsentation › Timer und Gruppen …**.
 13. Results and undo: stop a timer while presenting, end the presentation, move a block, press ⌘Z several times. The block goes back, the result on the result slide stays. Only "Ergebnisse zurücksetzen …" clears it.
 14. Present (⌘↩): no outlines or handles on projector or presenter view; the editor layer is gone until the presentation ends. The new keys work (e.g. the recorded clicker key goes to the next slide).
 

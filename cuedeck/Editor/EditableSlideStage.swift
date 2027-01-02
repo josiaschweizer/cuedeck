@@ -10,8 +10,12 @@ struct EditableSlideStage: View {
     let editing: SlideEditing
     /// A running preview of the animations.
     let motion: SlideMotion?
+    /// Preset of the block that is drawn next.
+    let tool: String?
+    let showsAnimations: Bool
     /// Called on any click, so the slide area takes keyboard focus.
     let onActivate: () -> Void
+    let onPlace: (SlideEditing.Placement) -> Void
 
     /// Blocks while they are dragged; the document changes only on release, so a drag is one undo step.
     @State private var preview: [Block] = []
@@ -25,9 +29,10 @@ struct EditableSlideStage: View {
         .overlay {
             if isEditable, motion == nil {
                 BlockEditorLayer(
-                    slideID: slide.id, blocks: slide.blocks, shownBlocks: shownBlocks, timeline: slide.timeline,
-                    selection: selection,
-                    editing: editing, preview: $preview, onActivate: onActivate)
+                    slideID: slide.id, blocks: slide.blocks, shownBlocks: shownBlocks,
+                    timeline: showsAnimations ? slide.timeline : nil, selection: selection, editing: editing,
+                    preview: $preview, onActivate: onActivate)
+                if let tool { ToolLayer(tool: tool, editing: editing, onPlace: onPlace) }
             }
         }
     }

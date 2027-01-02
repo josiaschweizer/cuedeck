@@ -29,12 +29,14 @@ struct LineBlock: BlockDefinition {
 
     let presets = [
         BlockPreset(
-            id: "line", title: "Linie", systemImage: "line.diagonal", size: CGSize(width: 500, height: 0)
+            id: "line", title: "Linie", systemImage: "line.diagonal", size: CGSize(width: 500, height: 0),
+            group: .shape, key: ToolKey(character: "l"), keywords: "Strich"
         ) { block, _ in
             block[LineProperties.self].stroke = Stroke(color: "#FFFFFF", width: 6)
         },
         BlockPreset(
-            id: "arrow", title: "Pfeil", systemImage: "arrow.right", size: CGSize(width: 500, height: 0)
+            id: "arrow", title: "Pfeil", systemImage: "arrow.right", size: CGSize(width: 500, height: 0),
+            group: .shape, key: ToolKey(character: "l", withShift: true)
         ) { block, _ in
             block[LineProperties.self].stroke = Stroke(color: "#FFFFFF", width: 6)
             block[LineProperties.self].endCap = "arrow"
@@ -92,6 +94,8 @@ struct LineBlock: BlockDefinition {
             },
         ]
     }
+
+    func place(_ block: inout Block, from start: CGPoint, to end: CGPoint) { block.setLineEnds(start: start, end: end) }
 
     func adaptToLightBackground(_ block: inout Block) { block[LineProperties.self].stroke.color = "#111111" }
 

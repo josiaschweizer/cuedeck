@@ -1,92 +1,119 @@
 import SwiftUI
 
-/// Side panel of the editor: the selected blocks, the project's timers and its source slots.
+/// Side panel of the editor: what fits the mode and the selection.
 struct InspectorView: View {
-    enum Tab: Hashable {
-        case block, animations, timers, sources
-    }
+    let actions: EditorActions
 
-    let project: ProjectModel
-    let results: [String: Double?]
-    let editing: SlideEditing
-    let isEditable: Bool
-    let selection: SlideSelection
-    let preview: AnimationPreview
-    let transitionPreview: TransitionPreview
-    /// nil if no slide comes before this one.
-    let onPreviewTransition: (() -> Void)?
-    @Binding var tab: Tab
-    let onReplaceContent: () -> Void
+    private var state: EditorState { actions.state }
+    private var selection: SlideSelection { state.selection }
+    private var editing: SlideEditing { actions.editing }
+    private var project: ProjectModel { actions.project }
+    private var selected: [Block] { editing.blocks.filter { selection.ids.contains($0.id) } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Picker("Bereich", selection: $tab) {
-                Text("Baustein").tag(Tab.block)
-                Text("Animation").tag(Tab.animations)
-                Text("Timer").tag(Tab.timers)
-                Text("Geräte").tag(Tab.sources)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(10)
-            Divider()
-            switch tab {
-            case .block: blockTab
-            case .animations:
-                if isEditable {
-                    AnimationInspector(project: project, editing: editing, selection: selection, preview: preview)
-                } else {
-                    lockedHint
-                }
-            case .timers: TimerSettingsView(project: project, results: results, editor: editing.editor)
-            case .sources: DeviceSlotsView(project: project, editor: editing.editor)
-            }
+        if !state.isEditable {
+            ContentUnavailableView(
+                "Präsentation läuft", systemImage: "play.rectangle",
+                description: Text("Bausteine lassen sich nach dem Präsentieren wieder bearbeiten."))
+        } else if state.mode == .animation {
+            animationInspector
+        } else {
+            designInspector
         }
     }
 
-    private var selected: [Block] { editing.blocks.filter { selection.ids.contains($0.id) } }
+    // MARK: - Design
 
-    private var lockedHint: some View {
-        ContentUnavailableView(
-            "Präsentation läuft", systemImage: "play.rectangle",
-            description: Text("Bausteine lassen sich nach dem Präsentieren wieder bearbeiten."))
-    }
-
-    @ViewBuilder
-    private var blockTab: some View {
-        if !isEditable {
-            lockedHint
-        } else if let block = selected.first {
-            Form {
+    private var designInspector: some View {
+        Form {
+            if let block = selected.first {
                 if let mode = selection.mode(for: block.id) { mode.inspector() }
                 if selected.count == 1 {
                     BlockInspector(
                         context: BlockInspectorContext(
                             block: block, project: project, editing: editing, selection: selection,
-                            onReplaceContent: onReplaceContent)
+                            onReplaceContent: { state.pickFiles(for: .replacedContent) })
                     )
                     // A fresh inspector per block, so pending text edits cannot land on the next block.
                     .id(block.id)
                 }
                 ArrangeSection(blocks: selected, editing: editing, selection: selection)
-                BlockListSection(project: project, editing: editing, selection: selection)
-            }
-            .formStyle(.grouped)
-        } else {
-            Form {
+                liveSections
+            } else {
                 SlideSection(editing: editing)
+            }
+            BlockListSection(project: project, editing: editing, selection: selection)
+        }
+        .formStyle(.grouped)
+    }
+
+    /// Settings of the timers and devices behind the selected blocks.
+    @ViewBuilder
+    private var liveSections: some View {
+        let timers = selected.reduce(into: Set<String>()) { $0.formUnion(BlockRegistry.timers(of: $1)) }
+        if !timers.isEmpty {
+            TimerSections(project: project, results: state.results.results, editor: editing.editor, only: timers)
+            Section { Button("Alle Timer und Gruppen …") { state.sheet = .timers } }
+        }
+        if selected.contains(where: { !BlockRegistry.sources(of: $0).isEmpty }) {
+            Section { Button("Geräte der Präsentation …") { state.sheet = .devices } }
+        }
+    }
+
+    // MARK: - Animation
+
+    @ViewBuilder
+    private var animationInspector: some View {
+        if let step = editing.animations.first(where: { $0.id == selection.step }) {
+            AnimationStepForm(
+                step: step,
+                partCount: editing.blocks.first { $0.id == step.element }.map { BlockRegistry.partCount(of: $0) } ?? 1,
+                editing: editing, onPlay: { actions.play(step) }
+            )
+            // Fresh fields per step, so pending text edits cannot land on the next one.
+            .id(step.id)
+        } else if selected.isEmpty {
+            Form {
                 if let slide = editing.slide {
                     TransitionSection(
-                        slide: slide, fadeMs: project.settings.fadeMs, editing: editing, preview: transitionPreview,
-                        onPreview: onPreviewTransition
+                        slide: slide, fadeMs: project.settings.fadeMs, editing: editing,
+                        preview: state.transitionPreview,
+                        onPreview: actions.previousSlideIndex == nil ? nil : { actions.toggleTransitionPreview() }
                     )
                     // Fresh fields per slide, so pending text edits cannot land on the next one.
                     .id(slide.id)
                 }
-                BlockListSection(project: project, editing: editing, selection: selection)
+            }
+            .formStyle(.grouped)
+        } else {
+            Form {
+                Section(selected.count == 1 ? blockTitle : "\(selected.count) Bausteine") {
+                    let steps = editing.animations.filter { selection.ids.contains($0.element) }
+                    if steps.isEmpty { Text("Noch keine Schritte").foregroundStyle(.secondary) }
+                    ForEach(steps) { step in
+                        Button {
+                            selection.select(step)
+                        } label: {
+                            LabeledContent(step.title) { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Schritt bearbeiten")
+                    }
+                }
+                Section("Animation hinzufügen") {
+                    ForEach(AnimationPreset.allCases) { preset in
+                        Button(preset.title, systemImage: preset.systemImage) { actions.addAnimation(preset) }
+                            .buttonStyle(.plain)
+                    }
+                }
             }
             .formStyle(.grouped)
         }
+    }
+
+    private var blockTitle: String {
+        selected.first.map { BlockRegistry.definition(for: $0)?.summary(of: $0, in: project) ?? $0.type } ?? ""
     }
 }
 
@@ -183,7 +210,7 @@ private struct BlockListSection: View {
     var body: some View {
         Section {
             if editing.blocks.isEmpty {
-                Text("Diese Folie hat keine Bausteine. Einen aus der Leiste über der Folie hinzufügen.")
+                Text("Diese Folie hat keine Bausteine. Einen aus der Leiste unter der Folie hinzufügen.")
                     .foregroundStyle(.secondary)
             }
             ForEach(editing.blocks.reversed()) { block in

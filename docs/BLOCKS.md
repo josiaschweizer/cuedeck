@@ -37,12 +37,13 @@ Only the first group is required; everything else has a default.
 
 | Part | Members of `BlockDefinition` |
 | --- | --- |
-| Identity | `type`, `presets` (palette entries with title, icon, size and starting values), `help` |
+| Identity | `type`, `presets` (entries in bar, menu and search: title, icon, size, group, key, search words and starting values), `help` |
 | Properties | `properties`: a description of each property as data, see below |
 | Drawing | `view(for:)`, used by editor, thumbnails, projector, presenter view and `DeckRenderer` |
 | Animation | `partCount(of:)` and `view(for:part:)` for parts that appear one by one; on the web `partCount` and the `part` of the view |
 | Magic move | `blend(_:_:_:)`: the properties on their way from one slide to the next; by default from the descriptions: numbers, colors and areas change gradually, any other difference lets one block fade into the other. On the web `blend`. |
 | Inspector | `inspector(_:)`; by default built from `properties` |
+| Drawing a new one | `place(_:from:to:)`, by default the frame between two corners; lines run from point to point |
 | On the slide | `editMode(for:_:)` (writing text, cropping), `handles(of:)` (line ends), `outline(of:)` (where a click counts), `keepsProportions`, `hasDashedOutline`, `minimumSize`, `editsNewBlocks` |
 | Derived values | `update(_:since:)` after every change, e.g. line breaks and height of a text |
 | Files and clipboard | `fileTypes`, `content(ofFile:)`, `contents(of:)`, `replaceContent(of:with:)`, `plainText(of:)` |

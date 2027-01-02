@@ -14,6 +14,16 @@ enum AnimationPreset: String, CaseIterable, Identifiable {
         }
     }
 
+    var systemImage: String {
+        switch self {
+        case .appear: "eye"
+        case .disappear: "eye.slash"
+        case .change: "arrow.up.and.down.and.arrow.left.and.right"
+        case .pulse: "waveform.path.ecg"
+        case .dim: "circle.lefthalf.filled"
+        }
+    }
+
     func step(for element: String) -> SlideAnimation {
         switch self {
         case .appear: return SlideAnimation(element: element)

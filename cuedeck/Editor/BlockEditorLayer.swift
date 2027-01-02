@@ -9,7 +9,8 @@ struct BlockEditorLayer: View {
     let blocks: [Block]
     /// With the changes of a running drag.
     let shownBlocks: [Block]
-    let timeline: SlideTimeline
+    /// nil hides the numbers of the clicks.
+    let timeline: SlideTimeline?
     let selection: SlideSelection
     let editing: SlideEditing
     @Binding var preview: [Block]
@@ -80,9 +81,9 @@ struct BlockEditorLayer: View {
         }
         guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else { return false }
         _ = provider.loadObject(ofClass: String.self) { text, _ in
-            guard let preset = text.flatMap(BlockPalette.preset(fromDropped:)) else { return }
+            guard let preset = text.flatMap(FloatingBar.preset(fromDropped:)) else { return }
             Task { @MainActor in
-                if let id = editing.add(preset, at: center) { select([id]) }
+                if let id = editing.add(preset, at: .center(center)) { select([id]) }
             }
         }
         return true
@@ -190,7 +191,7 @@ struct BlockEditorLayer: View {
     /// The numbers of the clicks that animate the block.
     @ViewBuilder
     private func animationBadge(for block: Block, in size: CGSize) -> some View {
-        let clicks = timeline.clicks(of: block.id)
+        let clicks = timeline?.clicks(of: block.id) ?? []
         if !clicks.isEmpty {
             let rect = block.frame.rect(in: size)
             Text(clicks.map { $0 == 0 ? "Auto" : String($0) }.joined(separator: " · "))

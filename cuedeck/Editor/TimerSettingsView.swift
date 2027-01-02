@@ -7,17 +7,33 @@ struct TimerSettingsView: View {
     let editor: ProjectEditor
 
     var body: some View {
+        Form { TimerSections(project: project, results: results, editor: editor) }
+            .formStyle(.grouped)
+    }
+}
+
+/// The sections of `TimerSettingsView`, for the inspector of a timer block only its own timer and group.
+struct TimerSections: View {
+    let project: ProjectModel
+    let results: [String: Double?]
+    let editor: ProjectEditor
+    /// nil shows all timers.
+    var only: Set<String>?
+
+    var body: some View {
         let assignments = KeyAssignments(global: KeyBindingStore.shared.bindings, project: project)
-        Form {
+        Group {
             Section {
-                ForEach(project.timerGroups.keys.sorted(), id: \.self) { id in
+                ForEach(shownGroups, id: \.self) { id in
                     groupRow(id, assignments: assignments)
                 }
-                Button("Gruppe hinzufügen", systemImage: "plus") {
-                    editor.apply("Gruppe hinzufügen") { $0.addGroup() }
+                if only == nil {
+                    Button("Gruppe hinzufügen", systemImage: "plus") {
+                        editor.apply("Gruppe hinzufügen") { $0.addGroup() }
+                    }
                 }
             } header: {
-                Text("Gruppen")
+                Text(only == nil ? "Gruppen" : "Gruppe des Timers")
             } footer: {
                 Text("Die Start-Taste startet alle Timer der Gruppe, sobald alle auf 0:00 stehen.")
             }
@@ -26,8 +42,10 @@ struct TimerSettingsView: View {
                 ForEach(sortedTimers, id: \.self) { id in
                     timerRow(id, assignments: assignments)
                 }
-                Button("Timer hinzufügen", systemImage: "plus") {
-                    editor.apply("Timer hinzufügen") { $0.addTimer() }
+                if only == nil {
+                    Button("Timer hinzufügen", systemImage: "plus") {
+                        editor.apply("Timer hinzufügen") { $0.addTimer() }
+                    }
                 }
             } header: {
                 Text("Timer")
@@ -35,22 +53,30 @@ struct TimerSettingsView: View {
                 Text("Die Stopp-Taste stoppt den laufenden Timer; nochmals gedrückt läuft er auf seiner Folie weiter.")
             }
 
-            Section("Ergebnisse") {
-                LabeledContent("Zurücksetzen") {
-                    KeyListEditor(
-                        keys: project.settings.resetResultsKey?.keys ?? [],
-                        conflicts: { assignments.conflicts(for: $0, excluding: KeyAssignments.id(for: .resetResults)) }
-                    ) { keys in
-                        editor.apply("Taste ändern") { $0.settings.resetResultsKey = KeyList.optional(keys) }
+            if only == nil {
+                Section("Ergebnisse") {
+                    LabeledContent("Zurücksetzen") {
+                        KeyListEditor(
+                            keys: project.settings.resetResultsKey?.keys ?? [],
+                            conflicts: {
+                                assignments.conflicts(for: $0, excluding: KeyAssignments.id(for: .resetResults))
+                            }
+                        ) { keys in
+                            editor.apply("Taste ändern") { $0.settings.resetResultsKey = KeyList.optional(keys) }
+                        }
                     }
                 }
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private var shownGroups: [String] {
+        let groups = only.map { Set($0.compactMap { project.timers[$0]?.group }) }
+        return project.timerGroups.keys.filter { groups?.contains($0) ?? true }.sorted()
     }
 
     private var sortedTimers: [String] {
-        project.timers.keys.sorted {
+        project.timers.keys.filter { only?.contains($0) ?? true }.sorted {
             (project.timers[$0]?.group ?? "", $0) < (project.timers[$1]?.group ?? "", $1)
         }
     }

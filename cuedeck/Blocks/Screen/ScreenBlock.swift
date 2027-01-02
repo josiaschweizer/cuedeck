@@ -37,7 +37,8 @@ struct ScreenBlock: BlockDefinition {
 
     let presets = [
         BlockPreset(
-            id: "screen", title: "Bildschirm", systemImage: "iphone", size: CGSize(width: 348, height: 748)
+            id: "screen", title: "Bildschirm", systemImage: "iphone", size: CGSize(width: 348, height: 748),
+            group: .live, keywords: "iPhone Gerät Handy Fenster"
         ) { block, project in
             block[ScreenProperties.self].source = project.firstOrNewSlot()
             block[ScreenProperties.self].fill = "fill"

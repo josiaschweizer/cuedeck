@@ -48,7 +48,7 @@ start without questions. Details live in the documents linked at the end.
     web. Not tested: menus and their shortcuts, drag and drop from the Finder, reordering slides by mouse, the projector
     with new elements, online presentations with new elements. **Test by Josia pending.**
 - Slide editor, stage 2: animations of single blocks (2027-01-01):
-  - Mac: inspector tab "Animation" with the steps of the slide, their settings and a preview; numbers on the slide show
+  - Mac: mode "Animation" with the steps of the slide, their settings and a preview; numbers on the slide show
     which click animates a block. Projector, presenter view and web version play the steps; the web version cannot edit
     them. Claude and ChatGPT can create and change them.
   - The editor shows blocks as designed, so that vanished ones can be edited. Thumbnails and pictures for AI apps show
@@ -58,7 +58,7 @@ start without questions. Details live in the documents linked at the end.
     **Test by Josia pending.**
 - Slide editor, stage 3: transitions between slides (2027-01-02):
   - Cross-fade, push, cover, wipe, magic move or none per slide, with direction, duration and curve; automatic advance.
-    Set in the inspector when no block is selected, with a preview. Projector, presenter view and web version play them;
+    Set in the mode "Animation" when no block is selected, with a preview. Projector, presenter view and web version play them;
     the web version cannot edit them. Claude and ChatGPT can set them.
   - Blocks of the old slide now leave together with it.
   - Tested with shared test cases on Mac and web, pictures of the projector and presenter view in the middle of each
@@ -68,6 +68,13 @@ start without questions. Details live in the documents linked at the end.
   - Known, older than this stage: several changes by an AI app in a row become one undo step if nobody clicks or types
     in Cuedeck in between.
   - Not built yet: themes, templates and plugins (stage 4).
+- New layout of the Mac editor (2027-01-02):
+  - Modes Einfach, Design and Animation, floating bar with single keys and drawing on the slide, search with ⌘K, an
+    inspector without tabs, a toolbar with only present, share and inspector, and new menus.
+  - All commands were run once from the list; bar, search, modes, steps, menu shortcuts, light and dark and a narrow
+    window were tested in a separate test copy. Not tested: dragging steps and tools by mouse, VoiceOver, a presentation
+    that is shared for viewing only, the look of the sheets for timers and devices. **Test by Josia pending.**
+  - The web version keeps its layout.
 
 ## Decisions
 

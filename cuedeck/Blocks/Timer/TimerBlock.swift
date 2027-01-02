@@ -20,7 +20,8 @@ struct TimerBlock: BlockDefinition {
 
     let presets = [
         BlockPreset(
-            id: "timer", title: "Timer", systemImage: "stopwatch", size: CGSize(width: 400, height: 84)
+            id: "timer", title: "Timer", systemImage: "stopwatch", size: CGSize(width: 400, height: 84),
+            group: .live, keywords: "Zeit Uhr Stoppuhr"
         ) { block, project in
             block[TimerProperties.self].timer = project.firstOrNewTimer()
             block[TimerProperties.self].style = TextStyle(
@@ -94,7 +95,7 @@ private struct TimerSection: View {
     }
 
     private func text(for keys: [String]) -> String {
-        keys.isEmpty ? "keine Taste (Reiter «Timer»)" : keys.map(PresentationKey.displayName).joined(separator: ", ")
+        keys.isEmpty ? "keine Taste (weiter unten)" : keys.map(PresentationKey.displayName).joined(separator: ", ")
     }
 }
 

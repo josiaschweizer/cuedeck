@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 protocol BlockDefinition {
     /// `Block.type` in the file.
     var type: String { get }
-    /// Ways to create a block of this type; one entry in the palette each.
+    /// Ways to create a block of this type; one entry each in the floating bar, the menu and the search.
     var presets: [BlockPreset] { get }
     var properties: [PropertyDescription] { get }
     /// What the type is for, for AI apps, in English.
@@ -42,8 +42,10 @@ protocol BlockDefinition {
     func handles(of block: Block) -> [BlockHandle]?
     /// What a double click or ↩ starts; nil if the type has no editing on the slide.
     func editMode(for block: Block, _ context: BlockEditContext) -> (any BlockEditMode)?
-    /// Starts editing right after the block was added from the palette.
+    /// Starts editing right after the block was added.
     var editsNewBlocks: Bool { get }
+    /// Gives a new block the place that was drawn with the mouse, from corner to corner in percent of the slide.
+    func place(_ block: inout Block, from start: CGPoint, to end: CGPoint)
     /// Colors for a new block on a light slide.
     func adaptToLightBackground(_ block: inout Block)
     /// Called after every change of a block, for values that follow from others. `old` is nil for a new block.
@@ -98,6 +100,10 @@ extension BlockDefinition {
     func handles(of block: Block) -> [BlockHandle]? { nil }
     func editMode(for block: Block, _ context: BlockEditContext) -> (any BlockEditMode)? { nil }
     var editsNewBlocks: Bool { false }
+    func place(_ block: inout Block, from start: CGPoint, to end: CGPoint) {
+        block.frame = BlockFrame(
+            x: min(start.x, end.x), y: min(start.y, end.y), w: abs(end.x - start.x), h: abs(end.y - start.y))
+    }
     func adaptToLightBackground(_ block: inout Block) {}
     func update(_ block: inout Block, since old: Block?) {}
     var fileTypes: [UTType] { [] }
@@ -115,12 +121,32 @@ extension BlockDefinition {
 
 /// One way to create a block, e.g. "Pfeil" for a line with an arrow head.
 struct BlockPreset: Identifiable {
+    /// Presets that share a button in the floating bar.
+    enum Group: CaseIterable {
+        case text, shape, media, live, other
+
+        var title: String {
+            switch self {
+            case .text: "Text"
+            case .shape: "Formen"
+            case .media: "Medien"
+            case .live: "Live"
+            case .other: "Weitere"
+            }
+        }
+    }
+
     /// Unique among the presets of all types.
     let id: String
     let title: String
     let systemImage: String
-    /// Size in slide pixels when placed from the palette.
+    /// Size in slide pixels when placed with a click.
     let size: CGSize
+    var group = Group.other
+    /// Picks the tool while the slide has the keyboard focus.
+    var key: ToolKey?
+    /// Other words that the search finds it by.
+    var keywords = ""
     /// Created from a file that the user picks.
     var needsFile = false
     /// Sets the properties. May add a timer or source slot to the project, so a new block works at once.

@@ -55,8 +55,10 @@ struct TextBlock: BlockDefinition {
     let help = "Text of one or more lines."
 
     let presets = [
-        BlockPreset(id: "text", title: "Text", systemImage: "textformat", size: CGSize(width: 800, height: 77)) {
-            block, _ in
+        BlockPreset(
+            id: "text", title: "Text", systemImage: "textformat", size: CGSize(width: 800, height: 77), group: .text,
+            key: ToolKey(character: "t"), keywords: "Titel Liste Aufzählung"
+        ) { block, _ in
             block[TextProperties.self].text = "Text"
             block[TextProperties.self].style = Self.newStyle
         }

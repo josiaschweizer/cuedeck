@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// All block types. A new one needs one entry here.
 enum BlockRegistry {
-    /// In the order of the palette.
+    /// In the order of the floating bar.
     static let definitions: [any BlockDefinition] = [
         TextBlock(), ShapeBlock(), LineBlock(), ImageBlock(), TimerBlock(), TimerResultBlock(), ScreenBlock(),
     ]
@@ -14,6 +14,7 @@ enum BlockRegistry {
     static func definition(for block: Block) -> (any BlockDefinition)? { byType[block.type] }
 
     static var presets: [BlockPreset] { definitions.flatMap(\.presets) }
+    static func preset(_ id: String) -> BlockPreset? { presets.first { $0.id == id } }
     static var fileTypes: [UTType] { definitions.flatMap(\.fileTypes) }
 
     /// Unknown types render nothing instead of failing, so a file from a newer version still presents.

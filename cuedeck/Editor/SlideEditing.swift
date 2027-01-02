@@ -12,20 +12,44 @@ struct SlideEditing {
 
     // MARK: - Adding
 
-    /// Adds a block of a palette entry centered on a point in percent; returns its id.
-    func add(_ presetID: String, at center: CGPoint = CGPoint(x: 50, y: 50)) -> String? {
+    /// Where a new block goes, in percent of the slide.
+    enum Placement {
+        case center(CGPoint)
+        /// Drawn with the mouse.
+        case corners(CGPoint, CGPoint)
+    }
+
+    /// Adds a block of a preset; returns its id.
+    func add(_ presetID: String, at placement: Placement = .center(CGPoint(x: 50, y: 50))) -> String? {
+        guard slide != nil, let preset = BlockRegistry.preset(presetID) else { return nil }
+        var id: String?
+        editor.apply("\(preset.title) hinzufügen") { project in
+            guard let block = newBlock(presetID, at: placement, in: &project) else { return }
+            project.slides[slideIndex].blocks.append(block)
+            id = block.id
+        }
+        return id
+    }
+
+    /// The block that `add` would create, to show it while it is drawn.
+    func draft(_ presetID: String, at placement: Placement) -> Block? {
+        var project = editor.project
+        return newBlock(presetID, at: placement, in: &project)
+    }
+
+    private func newBlock(_ presetID: String, at placement: Placement, in project: inout ProjectModel) -> Block? {
         guard let slide,
             let definition = BlockRegistry.definitions.first(where: { $0.presets.contains { $0.id == presetID } }),
             let preset = definition.presets.first(where: { $0.id == presetID })
         else { return nil }
         var block = Block(type: definition.type)
-        block.frame = BlockFrame(size: preset.size, centeredAt: center)
-        editor.apply("\(preset.title) hinzufügen") { project in
-            preset.configure(&block, &project)
-            if slide.hasLightBackground { definition.adaptToLightBackground(&block) }
-            project.slides[slideIndex].blocks.append(block)
+        preset.configure(&block, &project)
+        switch placement {
+        case .center(let center): block.frame = BlockFrame(size: preset.size, centeredAt: center)
+        case .corners(let start, let end): definition.place(&block, from: start, to: end)
         }
-        return block.id
+        if slide.hasLightBackground { definition.adaptToLightBackground(&block) }
+        return block
     }
 
     /// Adds blocks made from files or from another app, each a little further down than the one before.

@@ -33,13 +33,15 @@ struct ShapeBlock: BlockDefinition {
 
     let presets = [
         BlockPreset(
-            id: "rectangle", title: "Rechteck", systemImage: "rectangle", size: CGSize(width: 400, height: 260)
+            id: "rectangle", title: "Rechteck", systemImage: "rectangle", size: CGSize(width: 400, height: 260),
+            group: .shape, key: ToolKey(character: "r"), keywords: "Viereck Form"
         ) { block, _ in
             block[ShapeProperties.self].shape = "rectangle"
             block[ShapeProperties.self].color = Self.standardColor
         },
         BlockPreset(
-            id: "ellipse", title: "Ellipse", systemImage: "circle", size: CGSize(width: 300, height: 300)
+            id: "ellipse", title: "Ellipse", systemImage: "circle", size: CGSize(width: 300, height: 300),
+            group: .shape, key: ToolKey(character: "o"), keywords: "Kreis Form"
         ) { block, _ in
             block[ShapeProperties.self].shape = "ellipse"
             block[ShapeProperties.self].color = Self.standardColor

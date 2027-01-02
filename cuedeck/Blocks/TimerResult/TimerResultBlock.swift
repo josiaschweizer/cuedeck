@@ -26,7 +26,8 @@ struct TimerResultBlock: BlockDefinition {
 
     let presets = [
         BlockPreset(
-            id: "timerResult", title: "Ergebnis", systemImage: "flag.checkered", size: CGSize(width: 400, height: 160)
+            id: "timerResult", title: "Ergebnis", systemImage: "flag.checkered", size: CGSize(width: 400, height: 160),
+            group: .live, keywords: "Zeit Timer"
         ) { block, project in
             block[TimerResultProperties.self].timer = project.firstOrNewTimer()
             block[TimerResultProperties.self].placeholder = TimerResultProperties.standardPlaceholder
