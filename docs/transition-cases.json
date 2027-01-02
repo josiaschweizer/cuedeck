@@ -1,0 +1,114 @@
+{
+  "changes": [
+    { "name": "Without a transition the presentation's fade is used", "fadeMs": 300, "duration": 0.3,
+      "moments": [
+        { "time": 0, "earlier": {}, "later": { "opacity": 0, "blockOpacity": 0 } },
+        { "time": 0.15, "earlier": { "opacity": 1, "blockOpacity": 1 }, "later": { "opacity": 0.5, "blockOpacity": 0.5 } },
+        { "time": 0.3, "earlier": {}, "later": { "opacity": 1, "blockOpacity": 1 } }
+      ] },
+    { "name": "None is a hard cut", "transition": { "effect": "none", "durationMs": 800 }, "fadeMs": 300, "duration": 0,
+      "moments": [{ "time": 0, "later": { "opacity": 1 } }] },
+    { "name": "An unknown effect fades", "transition": { "effect": "origami", "durationMs": 1000, "curve": "linear" },
+      "fadeMs": 300, "duration": 1, "moments": [{ "time": 0.25, "later": { "opacity": 0.25, "dx": 0 } }] },
+    { "name": "Push from the right", "transition": { "effect": "push", "durationMs": 1000, "curve": "linear" },
+      "fadeMs": 300, "duration": 1,
+      "moments": [
+        { "time": 0, "earlier": { "dx": 0 }, "later": { "dx": 100 } },
+        { "time": 0.25, "earlier": { "dx": -25, "dy": 0 }, "later": { "dx": 75, "dy": 0, "opacity": 1 } },
+        { "time": 2, "earlier": { "dx": -100 }, "later": { "dx": 0 } }
+      ] },
+    { "name": "Push from the top, going back", "isBack": true,
+      "transition": { "effect": "push", "direction": "top", "durationMs": 1000, "curve": "easeIn" }, "fadeMs": 300,
+      "duration": 1,
+      "moments": [
+        { "time": 0, "earlier": { "dy": 100 }, "later": { "dy": 0 } },
+        { "time": 0.5, "earlier": { "dx": 0, "dy": 87.5 }, "later": { "dx": 0, "dy": -12.5 } },
+        { "time": 1, "earlier": { "dy": 0 }, "later": { "dy": -100 } }
+      ] },
+    { "name": "Cover from the bottom", "fadeMs": 300, "duration": 0.3,
+      "transition": { "effect": "cover", "direction": "bottom", "curve": "linear" },
+      "moments": [{ "time": 0.15, "earlier": { "dx": 0, "dy": 0, "opacity": 1 }, "later": { "dx": 0, "dy": 50 } }] },
+    { "name": "Wipe", "transition": { "effect": "wipe", "durationMs": 1000, "curve": "linear" }, "fadeMs": 300,
+      "duration": 1,
+      "moments": [
+        { "time": 0.25, "earlier": { "visible": [0, 0, 100, 100] }, "later": { "dx": 0, "visible": [75, 0, 25, 100] } },
+        { "time": 1, "later": { "visible": [0, 0, 100, 100] } }
+      ] },
+    { "name": "Wipe from the left and the top", "fadeMs": 1000, "duration": 1,
+      "transition": { "effect": "wipe", "direction": "left", "curve": "linear" },
+      "moments": [{ "time": 0.25, "later": { "visible": [0, 0, 25, 100] } }] },
+    { "name": "Wipe from the top", "fadeMs": 1000, "duration": 1,
+      "transition": { "effect": "wipe", "direction": "top", "curve": "linear" },
+      "moments": [{ "time": 0.25, "later": { "visible": [0, 0, 100, 25] } }] },
+    { "name": "Magic move: the earlier background stays below, its own blocks fade out",
+      "transition": { "effect": "magic", "durationMs": 1000, "curve": "linear" }, "fadeMs": 300, "duration": 1,
+      "moments": [
+        { "time": 0.25, "earlier": { "opacity": 1, "blockOpacity": 0.75 }, "later": { "opacity": 0.25, "blockOpacity": 0.25 } }
+      ] },
+    { "name": "Magic move with a spring: slides never go too far", "fadeMs": 300, "duration": 1,
+      "transition": { "effect": "magic", "durationMs": 1000, "curve": "spring" },
+      "moments": [
+        { "time": 0.3, "progress": 1.11005, "earlier": { "blockOpacity": 0 }, "later": { "opacity": 1 } }
+      ] }
+  ],
+  "matches": [
+    { "name": "Same ids, as on a duplicated slide",
+      "earlier": [{ "id": "a", "type": "text", "content": "A" }, { "id": "b", "type": "shape", "content": "S" }],
+      "later": [{ "id": "b", "type": "shape", "content": "T" }, { "id": "c", "type": "text", "content": "C" }, { "id": "a", "type": "text", "content": "Z" }],
+      "pairs": [["b", "b"], ["a", "a"]], "order": ["b=b", "+c", "a=a"] },
+    { "name": "The same id with another type does not match",
+      "earlier": [{ "id": "a", "type": "text", "content": "A" }], "later": [{ "id": "a", "type": "shape", "content": "A" }],
+      "pairs": [], "order": ["-a", "+a"] },
+    { "name": "The same content under other ids",
+      "earlier": [{ "id": "1", "type": "image", "content": "cat" }, { "id": "2", "type": "text", "content": "Hi" }],
+      "later": [{ "id": "3", "type": "text", "content": "Hi" }, { "id": "4", "type": "image", "content": "cat" }],
+      "pairs": [["2", "3"], ["1", "4"]], "order": ["2=3", "1=4"] },
+    { "name": "Content that is there twice does not match",
+      "earlier": [{ "id": "1", "type": "image", "content": "cat" }, { "id": "2", "type": "image", "content": "cat" }, { "id": "3", "type": "text" }],
+      "later": [{ "id": "4", "type": "image", "content": "cat" }, { "id": "5", "type": "text" }],
+      "pairs": [], "order": ["-1", "-2", "-3", "+4", "+5"] },
+    { "name": "A twin that is matched by its id does not count",
+      "earlier": [{ "id": "1", "type": "image", "content": "cat" }, { "id": "2", "type": "image", "content": "cat" }],
+      "later": [{ "id": "1", "type": "image", "content": "cat" }, { "id": "9", "type": "image", "content": "cat" }],
+      "pairs": [["1", "1"], ["2", "9"]], "order": ["1=1", "2=9"] },
+    { "name": "Blocks that leave stay above what they were on",
+      "earlier": [{ "id": "x", "type": "text" }, { "id": "panel", "type": "shape" }, { "id": "y", "type": "text" }, { "id": "z", "type": "text" }],
+      "later": [{ "id": "n", "type": "text" }, { "id": "panel", "type": "shape" }, { "id": "m", "type": "text" }],
+      "pairs": [["panel", "panel"]], "order": ["-x", "+n", "panel=panel", "-y", "-z", "+m"] }
+  ],
+  "blends": [
+    { "name": "Place, size and opacity", "at": 0.5,
+      "earlier": { "id": "a", "type": "t", "x": 0, "y": 0, "w": 10, "h": 10 },
+      "later": { "id": "a", "type": "t", "x": 40, "y": 20, "w": 30, "h": 20, "opacity": 0.5 },
+      "result": { "x": 20, "y": 10, "w": 20, "h": 15, "opacity": 0.75 } },
+    { "name": "Rotation takes the shorter way", "at": 0.5,
+      "earlier": { "id": "a", "type": "t", "x": 0, "y": 0, "w": 10, "h": 10, "rotation": 350 },
+      "later": { "id": "a", "type": "t", "x": 0, "y": 0, "w": 10, "h": 10, "rotation": 20 },
+      "result": { "x": 0, "rotation": 365 } },
+    { "name": "A spring goes too far, but sizes stay possible", "at": 1.2,
+      "earlier": { "id": "a", "type": "t", "x": 0, "y": 0, "w": 50, "h": 10, "opacity": 0.5 },
+      "later": { "id": "a", "type": "t", "x": 24, "y": 0, "w": 2, "h": 10 },
+      "result": { "w": 0, "x": 25, "opacity": 1 } }
+  ],
+  "properties": [
+    { "name": "Numbers and colors", "at": 0.5,
+      "descriptions": [{ "name": "radius", "kind": "number", "standard": 0 }, { "name": "color", "kind": "color" }],
+      "earlier": { "color": "#000000" }, "later": { "radius": 20, "color": "#FF8000", "other": 1 },
+      "result": { "radius": 10, "color": "#804000FF", "other": 1 } },
+    { "name": "Nested values with a standard", "at": 0.25,
+      "descriptions": [{ "name": "style", "kind": "group", "properties": [{ "name": "size", "kind": "number", "standard": 48 }, { "name": "font", "kind": "font", "standard": "" }] }],
+      "earlier": { "style": { "size": 40, "font": "" } }, "later": { "style": {} }, "result": { "style": { "size": 42 } } },
+    { "name": "Another font cannot change gradually", "at": 0.5,
+      "descriptions": [{ "name": "font", "kind": "font", "standard": "" }],
+      "earlier": { "font": "Geist" }, "later": {}, "result": null },
+    { "name": "Something without a standard cannot appear gradually", "at": 0.5,
+      "descriptions": [{ "name": "color", "kind": "color" }], "earlier": {}, "later": { "color": "#FFFFFF" }, "result": null },
+    { "name": "A crop starts from the whole picture", "at": 0.5,
+      "descriptions": [{ "name": "crop", "kind": "area" }],
+      "earlier": {}, "later": { "crop": { "x": 20, "y": 0, "w": 50, "h": 50 } },
+      "result": { "crop": { "x": 10, "y": 0, "w": 75, "h": 75 } } },
+    { "name": "What the app keeps itself does not count", "at": 0.5,
+      "descriptions": [{ "name": "wrap", "kind": "automatic" }],
+      "earlier": { "wrap": 1 }, "later": { "wrap": 2 }, "result": { "wrap": 2 } }
+  ]
+}

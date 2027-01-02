@@ -14,6 +14,8 @@ nonisolated struct Slide: Codable, Equatable, Identifiable {
     var animations: [SlideAnimation] = []
     /// How this slide appears; nil uses the presentation's cross-fade.
     var transition: SlideTransition?
+    /// Goes on to the next slide by itself this long after the last step; nil waits for a click.
+    var advanceAfterMs: Double?
     /// Node id of the slide in Figma, so a new export finds its slide again after slides were added or moved.
     var figmaId: String?
     var unknown: UnknownFields = [:]
@@ -39,6 +41,7 @@ nonisolated struct Slide: Codable, Equatable, Identifiable {
         blocks = fields.takeList("blocks") ?? []
         animations = fields.takeList("animations") ?? []
         transition = fields.take("transition")
+        advanceAfterMs = fields.take("advanceAfterMs")
         figmaId = fields.take("figmaId")
         unknown = fields.unknown
     }
@@ -53,6 +56,7 @@ nonisolated struct Slide: Codable, Equatable, Identifiable {
         try fields.put("blocks", blocks, default: [])
         try fields.put("animations", animations.isEmpty ? nil : animations)
         try fields.put("transition", transition)
+        try fields.put("advanceAfterMs", advanceAfterMs)
         try fields.put("figmaId", figmaId)
         try fields.finish()
     }

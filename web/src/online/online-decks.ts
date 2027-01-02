@@ -3,10 +3,13 @@ import { hashInPath, hashOf, isMediaPath, mediaIn, mimeTypeOf, pathFor, type Med
 import {
     damagedSlideNumbers,
     emptyProject,
+    flatBlock,
     readProject,
     restored,
+    type Block,
     type Project,
     type Slide,
+    type SlideAnimation,
 } from "@/lib/project";
 import type { Entries } from "@/lib/zip";
 import { changesBetween, type DeckChanges, type DeckContent } from "./deck-changes";
@@ -20,8 +23,10 @@ export interface OnlineDeckInfo {
     name: string;
     updatedAt: string;
     slideCount: number;
-    /** The first slide: the hash of its picture, or its background color without one. */
-    cover: { hash: string | null; background: string | undefined } | undefined;
+    /** The first slide: the hash of its picture, or its background color without one, and its blocks. */
+    cover:
+        | { hash: string | null; background: string | undefined; blocks: Block[]; animations?: SlideAnimation[] }
+        | undefined;
     role: Role;
 }
 
@@ -81,7 +86,24 @@ async function downloadMedia(client: SupabaseClient, deckID: string, hash: strin
     return new Uint8Array(await data.arrayBuffer());
 }
 
+/** Animations of a cover only matter for how the slide looks in the end. */
+function coverContent({ blocks, animations }: { blocks: unknown; animations: unknown }) {
+    const [slide] = readProject({ slides: [{ id: "cover", blocks, animations }] }).slides;
+    return { blocks: slide.blocks, animations: slide.animations };
+}
+
 export const loadCover = (deckID: string, hash: string) => downloadMedia(requireSupabase(), deckID, hash);
+
+/** The files that blocks refer to, by path. A missing one does not hide the others. */
+export async function loadBlockMedia(deckID: string, blocks: Block[]): Promise<Record<string, MediaBytes>> {
+    const client = requireSupabase();
+    const media: Record<string, MediaBytes> = {};
+    await inParallel([...mediaIn(blocks)], async (path) => {
+        const bytes = await downloadMedia(client, deckID, hashInPath(path) ?? "").catch(() => null);
+        if (bytes) media[path] = bytes;
+    });
+    return media;
+}
 
 /** Removes the pictures of all online decks from this browser. */
 export const forgetPictures = () => caches.delete(pictureCache).catch(() => false);
@@ -95,7 +117,7 @@ export async function listDecks(): Promise<OnlineDeckInfo[]> {
     if (!userID) return [];
     const { data, error } = await client
         .from("decks")
-        .select("id, name, updated_at, owner_id, deck_slides(count), cover:deck_slides(svg_hash, background:data->background), deck_members(user_id, role)")
+        .select("id, name, updated_at, owner_id, deck_slides(count), cover:deck_slides(svg_hash, background:data->background, blocks:data->blocks, animations:data->animations), deck_members(user_id, role)")
         .order("updated_at", { ascending: false })
         .order("position", { referencedTable: "cover" })
         .limit(1, { referencedTable: "cover" })
@@ -106,7 +128,12 @@ export async function listDecks(): Promise<OnlineDeckInfo[]> {
                 updated_at: string;
                 owner_id: string;
                 deck_slides: { count: number }[];
-                cover: { svg_hash: string | null; background: { color?: string } | null }[];
+                cover: {
+                    svg_hash: string | null;
+                    background: { color?: string } | null;
+                    blocks: unknown;
+                    animations: unknown;
+                }[];
                 deck_members: { user_id: string; role: LinkRole }[];
             }[],
             { merge: false }
@@ -120,6 +147,7 @@ export async function listDecks(): Promise<OnlineDeckInfo[]> {
         cover: deck.cover[0] && {
             hash: deck.cover[0].svg_hash,
             background: deck.cover[0].background?.color,
+            ...coverContent(deck.cover[0]),
         },
         role:
             deck.owner_id === userID
@@ -198,7 +226,7 @@ function rowOf(slide: Slide, position: number) {
     return {
         id: slide.id,
         position,
-        data: { ...data, file: picture },
+        data: { ...data, blocks: data.blocks.map(flatBlock), file: picture },
         svg_hash: (picture && hashInPath(picture)) ?? null,
     };
 }

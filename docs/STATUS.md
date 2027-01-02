@@ -38,9 +38,36 @@ start without questions. Details live in the documents linked at the end.
 - Foundation for designing slides in Cuedeck (2027-01-01), built on Mac and web:
   - New file format with one JSON file per slide, working folder with recovery after a crash, slides without a picture
     (background color), fields for text, shapes, lines, images, animations and transitions (`docs/FILE-FORMAT.md`).
-  - Not built yet: tools to create and draw these elements, several selected elements, playing animations. Plan: the Mac
-    app designs first, the web version shows everything.
   - Tested with generated files and a separate test copy of the app. **Test by Josia pending.**
+- Slide editor, stage 1 (2027-01-01):
+  - Mac: blank slides, duplicate, delete, reorder; text, shapes, lines, images; several selected elements, copy and
+    paste, align, distribute, order. The web version draws everything the same and has no design tools.
+  - Every element is an encapsulated block behind one interface, on Mac and web (`docs/BLOCKS.md`).
+  - Claude and ChatGPT can create blank slides and all elements (`add_slides`).
+  - Tested with a separate test copy of the app, a browser and a sample slide with all elements compared between Mac and
+    web. Not tested: menus and their shortcuts, drag and drop from the Finder, reordering slides by mouse, the projector
+    with new elements, online presentations with new elements. **Test by Josia pending.**
+- Slide editor, stage 2: animations of single blocks (2027-01-01):
+  - Mac: inspector tab "Animation" with the steps of the slide, their settings and a preview; numbers on the slide show
+    which click animates a block. Projector, presenter view and web version play the steps; the web version cannot edit
+    them. Claude and ChatGPT can create and change them.
+  - The editor shows blocks as designed, so that vanished ones can be edited. Thumbnails and pictures for AI apps show
+    the slide after its last step.
+  - Tested with shared test cases on Mac and web, a separate test copy of the app, a browser, and a generated live
+    picture whose frame moves. Not tested: a real iPhone in a moving frame, a real projector, reordering steps by mouse.
+    **Test by Josia pending.**
+- Slide editor, stage 3: transitions between slides (2027-01-02):
+  - Cross-fade, push, cover, wipe, magic move or none per slide, with direction, duration and curve; automatic advance.
+    Set in the inspector when no block is selected, with a preview. Projector, presenter view and web version play them;
+    the web version cannot edit them. Claude and ChatGPT can set them.
+  - Blocks of the old slide now leave together with it.
+  - Tested with shared test cases on Mac and web, pictures of the projector and presenter view in the middle of each
+    transition, a browser, a separate test copy of the app and the real interface for AI apps. In a test window both
+    views ran at 90 to 120 frames per second, with full-slide blur pictures too; the longest gap was 18 ms. Not tested:
+    a real iPhone during a magic move, a real projector at full size, a clicker. **Test by Josia pending.**
+  - Known, older than this stage: several changes by an AI app in a row become one undo step if nobody clicks or types
+    in Cuedeck in between.
+  - Not built yet: themes, templates and plugins (stage 4).
 
 ## Decisions
 
@@ -56,6 +83,9 @@ start without questions. Details live in the documents linked at the end.
 | Undo | Every write through the document binding is one undo step (SwiftUI does this itself), so the editor writes once per action: drags on release, text fields on ↩ or leaving, colors after a pause. | No hand-written undo code, readable undo history. |
 | Slide 2 design | In Figma: phone frames black with 6 px stroke; placeholder black without dashed outline, 348 × 748 px, corner radius 54. | The live picture is scaled into exactly this placeholder. |
 | Git | Josia handles git. Claude does not commit or push unless asked. | Josia keeps control of the history. |
+| Elements | Every element, even the simplest, is an encapsulated block behind one interface. No plugin system yet. | Josia's requirement: users may write their own blocks later. |
+| Animations | "Back" goes back one step; going back to the slide before shows it in its final state; a jump by number starts at the first step. | Agreed with Josia. |
+| Transitions | "Back" plays the transition backwards; a jump by number cross-fades; after going back nothing advances by itself. | Chosen as the calmest way; Josia can still change it. |
 | Finishing a change | Every change ends with `swift-format format` + `lint` and a clean `xcodebuild` (see `CLAUDE.md`). | Keeps the code consistent and buildable at all times. |
 
 The README's decisions table has the full technical history (performance, ZIP, results journal, fonts, live feeds).
@@ -70,7 +100,6 @@ The README's decisions table has the full technical history (performance, ZIP, r
   The web version runs at https://cuedeck-live.vercel.app.
 - Test with two iPhones over USB at once (directly on the Mac, no hub). If stable, AirPlay can be dropped.
 - Which keys the clicker sends (then record them in the settings, ⌘,).
-- Reordering and deleting slides in the editor (rest of F3, Could).
 - Date of the dress rehearsal in the classroom.
 - Document icon for `.cuedeck` files.
 - Test on another Mac (open a saved `.cuedeck`, permissions on first launch).
@@ -79,8 +108,9 @@ The README's decisions table has the full technical history (performance, ZIP, r
 
 - [README.md](../README.md) – features, key bindings, decisions table, code structure, build, phase 3 test steps.
 - [CLAUDE.md](../CLAUDE.md) – guidelines for code, comments, language and docs.
-- [docs/REQUIREMENTS.md](REQUIREMENTS.md) – requirements F1–F23, N1–N10.
+- [docs/REQUIREMENTS.md](REQUIREMENTS.md) – requirements F1–F25, N1–N10.
 - [docs/IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) – phases, schedule, risks.
 - [docs/AI.md](AI.md) – Claude and ChatGPT: setup, layer names in Figma, tools.
 - [docs/FILE-FORMAT.md](FILE-FORMAT.md) – the `.cuedeck` file and the working folder.
+- [docs/BLOCKS.md](BLOCKS.md) – the interface behind all elements.
 - [docs/BLOCKS-EXAMPLE.md](BLOCKS-EXAMPLE.md) – blocks, timers and sources as JSON.

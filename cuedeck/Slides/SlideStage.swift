@@ -1,61 +1,24 @@
 import SwiftUI
 
-/// Shared slide stage for the editor, presenter view and projector: 16:9, black, with a block layer on top.
-struct SlideStage<Content: View>: View {
+/// The editor's stage: the slide's picture in 16:9 on black, with a block layer on top.
+struct SlideStage: View {
+    let deck: [SlideSurface]
+    let index: Int
     var blocks: [Block] = []
-    /// Changes with the slide, so blocks cross-fade in step with the slide.
-    var transitionKey: Int = 0
-    /// Cross-fade duration in seconds.
-    var fade: Double = 0
-    @ViewBuilder var content: Content
+    /// Where the slide's animations are; nil shows the blocks as they were designed.
+    var motion: SlideMotion?
 
     var body: some View {
         ZStack {
             Color.black
-            content
-            BlockOverlay(blocks: blocks)
-                .id(transitionKey)
-                .transition(.opacity)
+            DeckView(slides: deck, index: index)
+            BlockOverlay(blocks: blocks, motion: motion, dimsPicture: hasPicture)
+                .id(index)
         }
-        .animation(fade > 0 ? .easeInOut(duration: fade) : nil, value: transitionKey)
         .aspectRatio(16.0 / 9.0, contentMode: .fit)
         .clipped()
     }
-}
 
-extension SlideStage where Content == DeckView {
-    init(deck slides: [SlideSurface], index: Int?, blocks: [Block] = []) {
-        self.blocks = blocks
-        self.transitionKey = index ?? -1
-        self.content = DeckView(slides: slides, index: index)
-    }
-}
-
-extension SlideStage where Content == SlideBitmapView {
-    /// Pre-rendered slide (projector, presenter view): changing slides costs no rendering.
-    init(images: SlideImageCache, index: Int?, blocks: [Block] = [], fade: Double = 0, prefetch: [Int] = []) {
-        self.blocks = blocks
-        self.transitionKey = index ?? -1
-        self.fade = fade
-        self.content = SlideBitmapView(cache: images, index: index, fade: fade, prefetch: prefetch)
-    }
-}
-
-/// Live layer above the slide picture. Positions are percentages of the stage, so blocks line up at any size.
-struct BlockOverlay: View {
-    let blocks: [Block]
-
-    var body: some View {
-        GeometryReader { geo in
-            ForEach(blocks) { block in
-                BlockRegistry.view(for: block)
-                    .frame(width: geo.size.width * block.w / 100, height: geo.size.height * block.h / 100)
-                    .position(
-                        x: geo.size.width * (block.x + block.w / 2) / 100,
-                        y: geo.size.height * (block.y + block.h / 2) / 100)
-            }
-            .environment(\.slideScale, geo.size.width / 1920)
-        }
-        .allowsHitTesting(false)
-    }
+    /// Dimming the other blocks also dims the slide's picture.
+    private var hasPicture: Bool { deck.indices.contains(index) && deck[index].data != nil }
 }

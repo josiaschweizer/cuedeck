@@ -25,8 +25,8 @@ nonisolated final class AssistantBridge: @unchecked Sendable {
     private var clientName = "KI"
 
     init() {
-        let data = AssistantResources.data("tools.json")
-        tools = (try? JSONDecoder().decode(AnyJSON.self, from: data)) ?? []
+        // The bridge starts on the main thread, before anything else runs.
+        tools = MainActor.assumeIsolated { AssistantBlocks.tools() }
     }
 
     func run() -> Never {

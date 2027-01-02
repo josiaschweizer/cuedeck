@@ -117,12 +117,9 @@ struct NotesTextView: NSViewRepresentable {
     }
 }
 
-final class MarkdownTextView: NSTextView {
+final class MarkdownTextView: DocumentTextView {
     private var isHandlingClick = false
     private var showsMarkers = false
-
-    /// Without its own undo a text view has no undo manager, and ⌘Z would do nothing here.
-    override var undoManager: UndoManager? { window?.windowController?.document?.undoManager ?? window?.undoManager }
 
     func applyStyles() {
         // Changing attributes would end the input of accents and the like.

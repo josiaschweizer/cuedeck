@@ -41,34 +41,73 @@ Presentation.cuedeck
 | `notes`, `hidden`, `figmaId` | Speaker notes (Markdown bold and italic), skipped while presenting, Figma node |
 | `blocks` | Elements on the slide, the last one in front |
 | `animations` | Steps in the order they run |
-| `transition` | How this slide appears: `effect` (`none`, `fade`, `push`, `wipe`), `direction`, `durationMs`, `curve`. Without it, the cross-fade from the settings. |
+| `transition` | How this slide replaces the one before, see below. Without it, the cross-fade from the settings. |
+| `advanceAfterMs` | Optional: goes on to the next slide by itself this long after the last step. Without it, on click. |
 
 ### Elements
 
-Every element has a lasting `id`, a `type`, `x`, `y`, `w`, `h` and optionally `rotation` (degrees, clockwise) and
-`opacity` (0 to 1).
+An element is a block (see [BLOCKS.md](BLOCKS.md)). Every block has a lasting `id`, a `type`, `x`, `y`, `w`, `h` and
+optionally `rotation` (degrees, clockwise) and `opacity` (0 to 1). Everything else depends on the type and is in
+`properties`:
 
-| `type` | Fields | Drawn |
-| --- | --- | --- |
-| `timer`, `timerResult`, `screen` | see [BLOCKS-EXAMPLE.md](BLOCKS-EXAMPLE.md) | yes |
-| `text` | `text` (Markdown bold and italic), `style` (also `verticalAlign`, `lineHeight` in percent) | not yet |
-| `shape` | `shape` (`rectangle`, `ellipse`), `color` (inside), `stroke`, `radius` | not yet |
-| `line` | `stroke`, `flipped` (bottom left to top right), `startCap`, `endCap` (`none`, `arrow`) | not yet |
-| `image` | `media` (path), `fill` (`fill` or `fit`: how the picture fits its frame, not a color), `radius` | not yet |
+| `type` | `properties` |
+| --- | --- |
+| `text` | `text` (markup, see below), `style`, `wrap` |
+| `shape` | `shape` (`rectangle`, `ellipse`), `color` (inside), `stroke`, `radius` |
+| `line` | `stroke`, `flipped` (bottom left to top right), `startCap`, `endCap` (`none`, `arrow`). Runs from corner to corner of its frame; `h` is 0 for a horizontal one. |
+| `image` | `media` (path), `fill` (`fill` or `fit`: how the picture fits its frame, not a color), `crop`, `radius` |
+| `timer`, `timerResult`, `screen` | see [BLOCKS-EXAMPLE.md](BLOCKS-EXAMPLE.md) |
 
-`stroke` is `{"color", "width", "dash"}`.
+- `stroke` is `{"color", "width", "dash"}`. The outline of a shape lies inside its frame.
+- `style` is `{"font", "weight", "size", "color", "letterSpacing", "align"}`, for `text` also `verticalAlign` (`top`,
+  `middle`, `bottom`) and `lineHeight` (percent of the font size, default 120).
+- `crop` is `{"x", "y", "w", "h"}`: the shown part in percent of the picture. Without it, the whole picture.
+- Text markup: lines are separated by `\n`; `**bold**`, `_italic_`, `[colored]{#C7ED16}`; a line starting with `- ` is a
+  bullet. A backslash before `* _ [ ] \` shows the character itself.
+- `wrap` is `{"width", "breaks"}`, written by the Mac app: where it wrapped the text, as positions in the text without
+  markup (UTF-16 units). The web version breaks lines there, so both look the same. It only counts while `width` equals
+  the block's `w`.
 
-### Animation steps (not played yet)
+**Older flat form:** blocks used to have these fields next to `x` and `y`, without `properties`. Both apps read that form
+and write the new one. Online presentations still store the flat form, because older versions of the apps read those rows
+too. Only a block for which the flat form would be ambiguous (unknown shared fields, or a property named like one) is
+stored there with `properties`.
+
+### Animation steps
 
 | Field | Values |
 | --- | --- |
 | `id`, `element` | Own id; id of the element. A step whose element does not exist is skipped. |
-| `effect` | `fade`, `move`, `scale`, `wipe` |
-| `kind` | `in`, `out`, `emphasis` |
+| `kind` | `in` (appears, invisible before), `out` (disappears), `change` (goes to `to`), `emphasis`. Steps of an unknown kind are skipped. |
+| `effect` | For `in` and `out`: `fade`, `move` (from or to outside the slide), `scale`, `wipe` (uncovered or covered from an edge). For `emphasis`: `pulse`, `dim` (all others get darker until the next click). Unknown: `fade` or `pulse`. |
 | `trigger` | `click`, `withPrevious`, `afterPrevious` |
-| `direction` | `left`, `right`, `top`, `bottom` |
+| `direction` | `left` (default), `right`, `top`, `bottom`: the side a `move` comes from or goes to, the edge a `wipe` starts or ends at |
 | `durationMs`, `delayMs` | Default 400 and 0 |
-| `curve` | `linear`, `easeIn`, `easeOut`, `easeInOut` |
+| `curve` | `linear`, `easeIn`, `easeOut`, `easeInOut` (default), `spring` |
+| `to` | Only for `change`: `dx`, `dy` in percent of the slide, `scale` and `opacity` as factors. Always relative to the element as it was designed, not to the step before. Missing values stay as they are. |
+| `byPart` | Only for `in`: the lines of a text appear one by one. The first uses the step's own trigger; the others each wait for a click, or follow by themselves if the step does not start with a click. |
+
+Each `click` opens a new group; steps before the first click run by themselves after the slide has appeared. "Next" ends a
+running group at once, otherwise starts the next one, and after the last one changes the slide. "Back" returns to the
+state before the last group without animating. Mac and web follow the same rules and test them with
+[animation-cases.json](animation-cases.json).
+
+### Transitions
+
+| Field | Values |
+| --- | --- |
+| `effect` | `none`, `fade` (default), `push` (pushes the old slide out), `cover` (slides over it), `wipe` (uncovered from an edge), `magic` (blocks on both slides move to their new place, all others fade). Unknown: `fade`. |
+| `direction` | `left`, `right` (default), `top`, `bottom`: the side the new slide comes from |
+| `durationMs` | Default: `fadeMs` of the settings |
+| `curve` | As for animation steps |
+
+- In a magic move, blocks with the same `id` and `type` belong together. Of the others, those of the same type with the
+  same content do, if there is only one of them on either slide. Blocks that are invisible at that moment do not count.
+- The move starts from the old slide after its last step and ends with the new one before its first. Steps that run by
+  themselves begin when the transition has ended.
+- Going back plays the transition of the slide that is left backwards. A jump by number cross-fades.
+
+Mac and web follow the same rules and test them with [transition-cases.json](transition-cases.json).
 
 ## Nothing gets lost
 

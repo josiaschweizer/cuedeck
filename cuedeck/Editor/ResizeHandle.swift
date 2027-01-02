@@ -9,6 +9,8 @@ enum ResizeHandle: CaseIterable {
     var movesTop: Bool { self == .topLeading || self == .top || self == .topTrailing }
     var movesBottom: Bool { self == .bottomLeading || self == .bottom || self == .bottomTrailing }
 
+    var isCorner: Bool { (movesLeft || movesRight) && (movesTop || movesBottom) }
+
     /// Where the handle sits on the block, 0…1 on each axis.
     var anchor: UnitPoint {
         UnitPoint(x: movesLeft ? 0 : movesRight ? 1 : 0.5, y: movesTop ? 0 : movesBottom ? 1 : 0.5)
@@ -42,5 +44,14 @@ enum ResizeHandle: CaseIterable {
         }
         if movesBottom { result.h = max(frame.h + dy, minimum.h) }
         return result
+    }
+
+    /// `resized` with the proportions of `original`; the corner opposite to the handle stays.
+    func keepingShape(of original: BlockFrame, in resized: BlockFrame) -> BlockFrame {
+        guard original.w > 0, original.h > 0 else { return resized }
+        let scale = max(resized.w / original.w, resized.h / original.h)
+        let (w, h) = (original.w * scale, original.h * scale)
+        return BlockFrame(
+            x: movesLeft ? original.maxX - w : original.x, y: movesTop ? original.maxY - h : original.y, w: w, h: h)
     }
 }

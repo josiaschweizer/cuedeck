@@ -1,14 +1,13 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import { SlideStage } from "@/components/stage/slide-stage";
+import { SceneStage } from "@/components/stage/scene-stage";
 import type { PresentationAction } from "@/lib/keys";
-import { backgroundOf, type Slide } from "@/lib/project";
 import { enterFullscreen } from "@/lib/projector-window";
+import type { Stage } from "@/lib/slide-scene";
 
 interface ProjectorViewProps {
-    slide: Slide;
-    bytes: Uint8Array<ArrayBuffer> | undefined;
+    stage: Stage;
     fadeMs: number;
     isBlack: boolean;
     /** Shown in one of two windows instead of covering the presenter view. */
@@ -18,7 +17,7 @@ interface ProjectorViewProps {
 }
 
 /** The slide alone on black. Left click goes on, right click back. */
-export function ProjectorView({ slide, bytes, fadeMs, isBlack, isWindow, isHidden, onAction }: ProjectorViewProps) {
+export function ProjectorView({ stage, fadeMs, isBlack, isWindow, isHidden, onAction }: ProjectorViewProps) {
     const [needsClick, setNeedsClick] = useState(isWindow);
 
     function press(event: MouseEvent<HTMLElement>) {
@@ -40,13 +39,7 @@ export function ProjectorView({ slide, bytes, fadeMs, isBlack, isWindow, isHidde
         >
             <div className="stage-fit flex size-full items-center justify-center">
                 <div>
-                    <SlideStage
-                        slideID={slide.id}
-                        bytes={bytes}
-                        background={backgroundOf(slide)}
-                        blocks={slide.blocks}
-                        fadeMs={fadeMs}
-                    />
+                    <SceneStage {...stage} />
                 </div>
             </div>
             <div

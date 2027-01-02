@@ -2,15 +2,21 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { BlockContext, type BlockContextValue } from "@/components/stage/block-context";
+import { BlockContext, type BlockContextValue } from "@/blocks/block-context";
+import { controlledTimers, referencesOf } from "@/blocks/registry";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { resolveKey, type PresentationAction, type ProjectAction } from "@/lib/keys";
 import { pictureOf, type Slide } from "@/lib/project";
 import { enterFullscreen, leaveFullscreen, openProjectorWindow } from "@/lib/projector-window";
-import { prefetchBitmaps } from "@/lib/slide-bitmaps";
+import { undecodedImages } from "@/components/stage/undecoded-images";
+import { prefetchBitmaps, slideBitmap } from "@/lib/slide-bitmaps";
+import { SlideChange } from "@/lib/slide-change";
+import { seconds, timelineOf } from "@/lib/slide-motion";
+import { changeTo, finishChange, makeScene, startChange, type Scene, type Stage } from "@/lib/slide-scene";
 import { TimerStore, formatTime } from "@/lib/timers";
 import { setResults, useDeck } from "@/state/deck-store";
 import { useKeyBindings } from "@/state/key-bindings-store";
+import { useAdvance } from "./use-advance";
 import { PresenterView } from "./presenter-view";
 import { ProjectorView } from "./projector-view";
 
@@ -46,9 +52,13 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
     const bindings = useKeyBindings((state) => state.bindings);
 
     // A hidden start slide falls through to the next visible one.
-    const [index, setIndex] = useState(
-        () => visibleSlide(slides, start.index, 1) ?? visibleSlide(slides, start.index, -1) ?? start.index,
-    );
+    const [stored, setStage] = useState<Stage>(() => {
+        const first = visibleSlide(slides, start.index, 1) ?? visibleSlide(slides, start.index, -1) ?? start.index;
+        const scene = makeScene(0, first, slides[first]);
+        return { scene: { ...scene, position: scene.timeline.start(seconds() + fadeMs / 1000) }, change: null };
+    });
+    /** Who goes back wants to stay there. */
+    const [isReturning, setIsReturning] = useState(false);
     const [timers] = useState(() => new TimerStore(project.timers, results, setResults));
     const [startedAt] = useState(() => Date.now());
     const [digits, setDigits] = useState("");
@@ -59,7 +69,18 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
     const [notice, setNotice] = useState(start.notice);
     const [asksReset, setAsksReset] = useState(false);
 
+    const { index, position } = stored.scene;
     const slide = slides[index];
+    // The slide can change while it is shown.
+    const stage = useMemo<Stage>(
+        () =>
+            stored.scene.slide === slide
+                ? stored
+                : { ...stored, scene: { ...stored.scene, slide, timeline: timelineOf(slide) } },
+        [stored, slide],
+    );
+    const { change } = stage;
+    const { timeline } = stage.scene;
     const nextIndex = visibleSlide(slides, index + 1, 1);
     const previousIndex = visibleSlide(slides, index - 1, -1);
 
@@ -68,8 +89,9 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
             timerText: (id) => formatTime(id ? timers.elapsed(id) : 0),
             result: (id) => (id ? (results[id] ?? null) : null),
             sourceTitle: (id) => (id && project.sources[id]?.label) || id || "Bildschirm",
+            media: assets,
         }),
-        [timers, results, project.sources],
+        [timers, results, project.sources, assets],
     );
 
     // MARK: Actions
@@ -80,9 +102,35 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
         onEnd(index);
     }
 
+    function show(target: number, plan: SlideChange) {
+        setStage(changeTo(stage, target, slides[target], plan));
+    }
+
+    /** A direct jump, with a short fade. */
     function goTo(target: number | null) {
         setDigits("");
-        if (target !== null && slides[target]) setIndex(target);
+        setIsReturning(false);
+        if (target !== null && slides[target]) show(target, new SlideChange(undefined, fadeMs));
+    }
+
+    /** One step on, or the next slide after the last one. */
+    function goOn() {
+        setIsReturning(false);
+        if (change) return setStage(finishChange(stage, seconds()));
+        const next = timeline.next(position, seconds());
+        if (next) setStage({ ...stage, scene: { ...stage.scene, position: next } });
+        else if (nextIndex !== null) show(nextIndex, new SlideChange(slides[nextIndex].transition, fadeMs));
+    }
+
+    /** One step back, or the slide before in its final state. */
+    function goBack() {
+        setDigits("");
+        setIsReturning(true);
+        if (change) return setStage(finishChange(stage, seconds()));
+        const previous = timeline.previous(position);
+        if (previous) setStage({ ...stage, scene: { ...stage.scene, position: previous } });
+        // This slide leaves the way it came.
+        else if (previousIndex !== null) show(previousIndex, new SlideChange(slide.transition, fadeMs, true));
     }
 
     function openSecondWindow() {
@@ -100,10 +148,10 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
     function perform(action: PresentationAction) {
         switch (action.type) {
             case "next":
-                goTo(nextIndex);
+                goOn();
                 break;
             case "previous":
-                goTo(previousIndex);
+                goBack();
                 break;
             case "digit":
                 setDigits((typed) => (typed.length < 4 ? typed + action.digit : typed));
@@ -155,7 +203,7 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
                 const phase = timers.phase(id);
                 return (
                     phase === "running" ||
-                    (phase === "stopped" && slide.blocks.some((block) => block.type === "timer" && block.timer === id))
+                    (phase === "stopped" && slide.blocks.some((block) => controlledTimers(block).includes(id)))
                 );
             }
             // There is no live picture in the browser.
@@ -237,23 +285,59 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
         };
     }, []);
 
+    const isWaiting = change?.startedAt === null;
     useEffect(() => {
-        const afterNext = nextIndex === null ? null : visibleSlide(slides, nextIndex + 1, 1);
-        const upcoming = [nextIndex, afterNext, previousIndex].map((i) =>
-            i === null ? undefined : pictureOf(slides[i], assets),
+        if (!isWaiting) return;
+        let isCurrent = true;
+        const bytes = pictureOf(slide, assets);
+        Promise.all([bytes && slideBitmap(bytes), undecodedImages(slide.blocks, assets)]).then(() => {
+            if (isCurrent) setStage((stage) => startChange(stage, seconds()));
+        });
+        return () => {
+            isCurrent = false;
+        };
+    }, [isWaiting, slide, assets]);
+
+    useEffect(() => {
+        if (typeof change?.startedAt !== "number") return;
+        const left = change.startedAt + change.plan.duration - seconds();
+        const timeout = setTimeout(
+            () => setStage((stage) => (stage.change === change ? { ...stage, change: null } : stage)),
+            left * 1000,
         );
-        // Drawing a slide blocks the page for a moment, so it waits until the fade is over.
-        const timeout = setTimeout(() => prefetchBitmaps(upcoming), fadeMs + 100);
         return () => clearTimeout(timeout);
-    }, [slides, assets, nextIndex, previousIndex, fadeMs]);
+    }, [change]);
+
+    /** Counts as soon as everything on the slide has been shown. */
+    const canAdvance = !change && !isReturning && position.step >= timeline.clicks && nextIndex !== null;
+    const restsAt = position.startedAt === null ? 0 : position.startedAt + timeline.duration(position.step);
+    const advancesIn = useAdvance(
+        canAdvance ? slide.advanceAfterMs : undefined,
+        restsAt,
+        isBlack,
+        `${stage.scene.id}/${position.step}`,
+        goOn,
+    );
+
+    useEffect(() => {
+        // Drawing a slide blocks the page for a moment, so it waits until the transition is over.
+        if (change) return;
+        const afterNext = nextIndex === null ? null : visibleSlide(slides, nextIndex + 1, 1);
+        const upcoming = [nextIndex, afterNext, previousIndex].flatMap((i) => (i === null ? [] : [slides[i]]));
+        const pictures = upcoming.map((slide) => pictureOf(slide, assets));
+        const images = upcoming
+            .flatMap(({ blocks }) => blocks.flatMap((block) => referencesOf(block, "media")))
+            .map((path) => assets[path]);
+        const timeout = setTimeout(() => prefetchBitmaps(pictures, images), 100);
+        return () => clearTimeout(timeout);
+    }, [slides, assets, nextIndex, previousIndex, change]);
 
     // MARK: Views
 
     const projector = (
         <ProjectorView
             key="projector"
-            slide={slide}
-            bytes={pictureOf(slide, assets)}
+            stage={stage}
             fadeMs={fadeMs}
             isBlack={isBlack}
             isWindow={secondWindow !== null}
@@ -261,15 +345,20 @@ export function Presentation({ start, onEnd }: { start: PresentationStart; onEnd
             onAction={perform}
         />
     );
-    const nextSlide = nextIndex === null ? undefined : slides[nextIndex];
+    const hasNextStep = position.step < timeline.clicks;
+    const nextSlide = hasNextStep ? slide : nextIndex === null ? undefined : slides[nextIndex];
+    const nextScene = useMemo<Scene | null>(() => {
+        if (!nextSlide) return null;
+        const at = slides.indexOf(nextSlide);
+        return makeScene(-1 - at, at, nextSlide, { step: hasNextStep ? position.step + 1 : 0, startedAt: null });
+    }, [slides, nextSlide, hasNextStep, position.step]);
     const presenter = (
         <PresenterView
             key="presenter"
-            slide={slide}
-            bytes={pictureOf(slide, assets)}
+            stage={stage}
             position={`${index + 1} / ${slides.length}`}
-            nextSlide={nextSlide}
-            nextBytes={pictureOf(nextSlide, assets)}
+            nextScene={nextScene}
+            advancesIn={advancesIn}
             digits={digits}
             notice={notice}
             timers={timers}

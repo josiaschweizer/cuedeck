@@ -63,7 +63,12 @@ export function SlideList({ onPick }: { onPick: () => void }) {
                             {i + 1}
                         </span>
                         <span className={`min-w-0 flex-1 ${slide.hidden ? "opacity-30" : ""}`}>
-                            <SlideThumbnail bytes={pictureOf(slide, assets)} background={backgroundOf(slide)} />
+                            <SlideThumbnail
+                                bytes={pictureOf(slide, assets)}
+                                background={backgroundOf(slide)}
+                                blocks={slide.blocks}
+                                animations={slide.animations}
+                            />
                         </span>
                     </button>
                 ))}

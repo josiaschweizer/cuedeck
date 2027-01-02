@@ -22,6 +22,9 @@ Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`.
 | Topic | Browser |
 | --- | --- |
 | Live iPhone picture | Not available. Screen blocks show a placeholder; the keys to switch the source do nothing. |
+| Designing | Text, shapes, lines and images are drawn and can be moved, duplicated and deleted; they are created and styled in the Mac app. |
+| Animations | Played the same in the presenter view and the projector; they are edited in the Mac app. |
+| Transitions | Played the same, with automatic advance; they are set in the Mac app and kept when saving. |
 | Rehearsing | «Üben» starts with the presenter view in front; B shows the slide in full screen. |
 | Second screen | «Präsentieren» opens a projector window when the browser reports a second screen; the presenter view can also open it. Chrome and Edge can move it there after asking; otherwise drag it over. The first click makes it full screen. |
 | Esc | Chrome and Edge pass Esc to the app. In Safari and Firefox it leaves full screen, which ends the presentation. |
@@ -34,10 +37,11 @@ Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`.
 | --- | --- | --- |
 | `app/` | Routes: `/` (projects) and `/decks/[id]` (editor), theme colors | `App/` |
 | `lib/` | File format, ZIP, timers, keys, snapping, slide bitmaps; no React state | `Document/`, `KeyRouter`, `SlideImageCache` |
+| `blocks/` | One folder per block type behind one interface, see [docs/BLOCKS.md](../docs/BLOCKS.md) | `Blocks/` |
 | `state/` | Stores: open deck with undo and saving, editor selection, key bindings | `CuedeckDocument`, `ResultsStore` |
 | `online/` | Account, online decks, merging and live changes (Supabase) | `Online/` |
 | `storage/` | `DeckRepository` and its IndexedDB implementation | – |
-| `components/stage/` | Slide with live blocks, used by editor and presentation | `Slides/`, `Blocks/` |
+| `components/stage/` | Slide with its blocks, used by editor and presentation | `Slides/` |
 | `components/editor/`, `presentation/`, `home/`, `ui/` | Screens and shared controls | `Views/`, `Presentation/`, `Settings/` |
 
 - The file format is described in `docs/FILE-FORMAT.md`. A change in the Mac app has to be repeated in `lib/project.ts` and

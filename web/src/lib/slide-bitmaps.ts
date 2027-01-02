@@ -8,6 +8,7 @@ type PictureBytes = Uint8Array<ArrayBuffer>;
 
 const maxCached = 8;
 const images = new WeakMap<PictureBytes, Promise<HTMLImageElement>>();
+const decodedImages = new WeakMap<PictureBytes, HTMLImageElement>();
 /** By width. */
 const thumbnails = new WeakMap<PictureBytes, Map<number, Promise<HTMLCanvasElement>>>();
 /** Least recently used first. */
@@ -19,23 +20,35 @@ function pixelWidth(): number {
     return Math.round(Math.min(3840, Math.max(1920, fitted)));
 }
 
-function loadImage(bytes: PictureBytes): Promise<HTMLImageElement> {
+function svgSize(tag: string): string {
+    const box = /\sviewBox=["']\s*\S+?[\s,]+\S+?[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(tag);
+    return box ? `width="${box[1]}" height="${box[2]}"` : 'width="1920" height="1080"';
+}
+
+/** The decoded picture. Its address works in every window of this page. */
+export function loadImage(bytes: PictureBytes): Promise<HTMLImageElement> {
     let loading = images.get(bytes);
     if (!loading) {
-        // Browsers cannot draw an SVG without a size to a canvas.
+        // Browsers cannot draw an SVG without a size to a canvas, and report a made-up one.
         const isPNG = pictureFormat(bytes) === "png";
         const tag = isPNG ? "" : (new TextDecoder().decode(bytes.subarray(0, 4096)).match(/<svg\b[^>]*>/)?.[0] ?? "");
         const part =
             !tag || /\swidth=/.test(tag)
                 ? bytes
-                : new TextDecoder().decode(bytes).replace("<svg", '<svg width="1920" height="1080"');
+                : new TextDecoder().decode(bytes).replace("<svg", `<svg ${svgSize(tag)}`);
         const image = new Image();
         image.src = URL.createObjectURL(new Blob([part], { type: mimeTypeOf(bytes) }));
-        loading = image.decode().then(() => image);
+        loading = image.decode().then(() => {
+            decodedImages.set(bytes, image);
+            return image;
+        });
         images.set(bytes, loading);
     }
     return loading;
 }
+
+/** The picture if it is decoded already, so that it can be shown without a moment of emptiness. */
+export const decodedImage = (bytes: PictureBytes | undefined) => bytes && decodedImages.get(bytes);
 
 async function draw(bytes: PictureBytes, width: number): Promise<HTMLCanvasElement> {
     const canvas = document.createElement("canvas");
@@ -77,7 +90,9 @@ export function slideBitmap(bytes: PictureBytes): HTMLCanvasElement | Promise<HT
     return entry;
 }
 
-export async function prefetchBitmaps(slides: (PictureBytes | undefined)[]) {
+/** `images` are the pictures of image blocks. */
+export async function prefetchBitmaps(slides: (PictureBytes | undefined)[], images: (PictureBytes | undefined)[]) {
+    for (const bytes of images) if (bytes) await loadImage(bytes).catch(() => {});
     for (const bytes of slides) if (bytes) await slideBitmap(bytes);
 }
 

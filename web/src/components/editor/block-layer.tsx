@@ -1,12 +1,12 @@
 "use client";
 
 import { useRef, type PointerEvent as ReactPointerEvent } from "react";
-import { frameStyle } from "@/components/stage/block-view";
-import { blockTitle } from "@/lib/block-types";
+import { blockTitle, definitionOf } from "@/blocks/registry";
+import { frameStyle } from "@/blocks/shared/css";
 import type { Block, Frame } from "@/lib/project";
 import { resizeFrame, snapFrame, type Edges, type Guide } from "@/lib/snapping";
 import { addBlock, select, updateBlock, useEditor } from "@/state/editor-store";
-import { droppedBlockType } from "./block-palette";
+import { droppedPreset } from "./block-palette";
 import type { DragPreview } from "./slide-canvas";
 
 const snapDistance = 6;
@@ -90,12 +90,12 @@ export function BlockLayer({ blocks, guides, onPreview }: BlockLayerProps) {
                 if (event.dataTransfer.types.includes("text/plain")) event.preventDefault();
             }}
             onDrop={(event) => {
-                const type = droppedBlockType(event.dataTransfer);
-                if (!type) return;
+                const preset = droppedPreset(event.dataTransfer);
+                if (!preset) return;
                 event.preventDefault();
                 const rect = event.currentTarget.getBoundingClientRect();
                 addBlock(
-                    type,
+                    preset,
                     ((event.clientX - rect.left) / rect.width) * 100,
                     ((event.clientY - rect.top) / rect.height) * 100,
                 );
@@ -106,13 +106,15 @@ export function BlockLayer({ blocks, guides, onPreview }: BlockLayerProps) {
                 return (
                     <div
                         key={block.id}
-                        title={blockTitle(block.type)}
+                        title={blockTitle(block)}
                         style={frameStyle(block)}
                         data-testid="outline"
                         className={`absolute min-h-1.5 min-w-1.5 cursor-move touch-none ${
                             isSelected
                                 ? "border-2 border-selection"
-                                : "border border-dashed border-white/60 hover:border-solid hover:border-selection"
+                                : definitionOf(block)?.hasDashedOutline
+                                  ? "border border-dashed border-white/60 hover:border-solid hover:border-selection"
+                                  : "border border-transparent hover:border-selection"
                         }`}
                         onPointerDown={(event) => {
                             select(block.id);

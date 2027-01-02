@@ -4,37 +4,36 @@ import SwiftUI
 struct EditableSlideStage: View {
     let deck: [SlideSurface]
     let index: Int
-    let blocks: [Block]
+    let slide: Slide
     let isEditable: Bool
-    @Binding var selection: String?
+    let selection: SlideSelection
     let editing: SlideEditing
+    /// A running preview of the animations.
+    let motion: SlideMotion?
+    /// Called on any click, so the slide area takes keyboard focus.
     let onActivate: () -> Void
 
-    @State private var preview: BlockPreview?
+    /// Blocks while they are dragged; the document changes only on release, so a drag is one undo step.
+    @State private var preview: [Block] = []
 
     var body: some View {
-        SlideStage(deck: deck, index: index, blocks: displayedBlocks)
-            .overlay {
-                if isEditable {
-                    BlockEditorLayer(
-                        blocks: blocks, selection: $selection, preview: $preview,
-                        onCommit: { id, frame, actionName in editing.setFrame(id, to: frame, actionName: actionName) },
-                        onDrop: { typeID, center in
-                            selection = editing.add(type: typeID, at: center)
-                            onActivate()
-                        },
-                        onActivate: onActivate)
-                }
+        // Some edit modes draw their block themselves.
+        SlideStage(
+            deck: deck, index: index,
+            blocks: shownBlocks.filter { selection.mode(for: $0.id)?.replacesBlock != true }, motion: motion
+        )
+        .overlay {
+            if isEditable, motion == nil {
+                BlockEditorLayer(
+                    slideID: slide.id, blocks: slide.blocks, shownBlocks: shownBlocks, timeline: slide.timeline,
+                    selection: selection,
+                    editing: editing, preview: $preview, onActivate: onActivate)
             }
+        }
     }
 
-    private var displayedBlocks: [Block] {
-        guard let preview else { return blocks }
-        return blocks.map { block in
-            guard block.id == preview.id else { return block }
-            var moved = block
-            moved.frame = preview.frame
-            return moved
-        }
+    private var shownBlocks: [Block] {
+        guard !preview.isEmpty else { return slide.blocks }
+        return slide.blocks.map { block in preview.first { $0.id == block.id } ?? block }
     }
 }

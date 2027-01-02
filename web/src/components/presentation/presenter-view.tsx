@@ -1,23 +1,22 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { SlideStage } from "@/components/stage/slide-stage";
+import { SceneStage } from "@/components/stage/scene-stage";
 import { NotesText } from "./notes-text";
 import { Button } from "@/components/ui/button";
 import { displayKey, type GlobalAction, type PresentationAction } from "@/lib/keys";
-import { backgroundOf, type Slide } from "@/lib/project";
+import type { Scene, Stage } from "@/lib/slide-scene";
 import { formatTime, type Phase, type TimerStore } from "@/lib/timers";
 import { useTicking } from "@/lib/use-ticking";
 import { useDeck } from "@/state/deck-store";
 import { useKeyBindings } from "@/state/key-bindings-store";
 
-type PictureBytes = Uint8Array<ArrayBuffer>;
-
 interface PresenterViewProps {
-    slide: Slide;
-    bytes: PictureBytes | undefined;
-    nextSlide: Slide | undefined;
-    nextBytes: PictureBytes | undefined;
+    stage: Stage;
+    /** What the next press brings: the same slide one step further, or the next slide. */
+    nextScene: Scene | null;
+    /** Seconds until the presentation goes on by itself, or null. */
+    advancesIn: () => number | null;
     /** "12 / 33" */
     position: string;
     digits: string;
@@ -37,7 +36,12 @@ const Heading = ({ children }: { children: ReactNode }) => (
 );
 
 export function PresenterView(props: PresenterViewProps) {
-    const { slide, nextSlide, timers, hasSecondWindow, isBlack, onAction } = props;
+    const { stage, nextScene, timers, advancesIn, hasSecondWindow, isBlack, onAction } = props;
+    const { slide, timeline, position } = stage.scene;
+    const advance = useTicking(() => {
+        const left = advancesIn();
+        return left === null ? "" : `Weiter automatisch in ${Math.ceil(left)} s`;
+    });
     const bindings = useKeyBindings((state) => state.bindings);
     const definitions = useDeck((state) => state.project.timers);
     const timerIDs = Object.keys(definitions).sort();
@@ -52,29 +56,30 @@ export function PresenterView(props: PresenterViewProps) {
         >
             <div className="flex min-h-0 flex-1 gap-5">
                 <section className="flex min-w-0 flex-1 flex-col">
-                    <Heading>Aktuelle Folie</Heading>
+                    <div className="flex justify-between">
+                        <Heading>Aktuelle Folie</Heading>
+                        {advance && (
+                            <p className="text-muted tabular-nums" data-testid="advance">
+                                {advance}
+                            </p>
+                        )}
+                        {timeline.clicks > 0 && (
+                            <p className="text-muted tabular-nums" data-testid="step">
+                                Schritt {position.step} von {timeline.clicks}
+                            </p>
+                        )}
+                    </div>
                     <div className="stage-fit min-h-0 flex-1">
                         <div>
-                            <SlideStage
-                                slideID={slide.id}
-                                bytes={props.bytes}
-                                background={backgroundOf(slide)}
-                                blocks={slide.blocks}
-                            />
+                            <SceneStage {...stage} />
                         </div>
                     </div>
                 </section>
                 <section className="w-[clamp(200px,26vw,340px)] flex-none overflow-y-auto">
-                    <Heading>Nächste Folie</Heading>
+                    <Heading>{nextScene?.slide.id === slide.id ? "Nächster Schritt" : "Nächste Folie"}</Heading>
                     <div className="relative">
-                        <SlideStage
-                            slideID={nextSlide?.id}
-                            bytes={props.nextBytes}
-                            background={backgroundOf(nextSlide)}
-                            blocks={nextSlide?.blocks ?? noBlocks}
-                            maxWidth={680}
-                        />
-                        {!nextSlide && (
+                        <SceneStage scene={nextScene} maxWidth={680} />
+                        {!nextScene && (
                             <p className="absolute inset-0 grid place-items-center text-muted">Ende der Präsentation</p>
                         )}
                     </div>
@@ -129,8 +134,6 @@ export function PresenterView(props: PresenterViewProps) {
         </div>
     );
 }
-
-const noBlocks: Slide["blocks"] = [];
 
 const phaseStyles: Record<Phase, string> = { idle: "text-muted", running: "text-[#6fe08a]", stopped: "font-bold" };
 

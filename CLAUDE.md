@@ -9,7 +9,7 @@ PNG or SVG slides exported from Figma, plus live blocks on top (timers, timer re
 First use: a school presentation on 2027-01-07. Feature freeze: 2027-01-03.
 
 - Handover and current status: `docs/STATUS.md` (read first)
-- Requirements: `docs/REQUIREMENTS.md` (F1–F23, N1–N10)
+- Requirements: `docs/REQUIREMENTS.md` (F1–F25, N1–N10)
 - Claude and ChatGPT: `docs/AI.md`
 - File format and working folder: `docs/FILE-FORMAT.md`
 - Block JSON format: `docs/BLOCKS-EXAMPLE.md`
@@ -26,6 +26,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
 
 `xcode-select` points to the Command Line Tools on this Mac, so prefix Xcode tools with `DEVELOPER_DIR` as above.
 
+`scripts/test-animations.sh` tests the animation and transition logic (`SlideTimeline`, `SlideChange`); the web tests run the same cases.
+
 - macOS 26.6 target, Swift 5 language mode, `MainActor` as default actor isolation, approachable concurrency.
 - The project uses Xcode's folder format (`project.xcproj`): any file under `cuedeck/` is part of the app
   automatically. Never edit the project file to add sources.
@@ -41,8 +43,8 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild \
 | `Document/` | `.cuedeck` file format: `CuedeckDocument`, `DeckPackage`, `ProjectModel`, `Slide`, `Block`, `ZipArchive`; working folder: `WorkingCopy`, `DocumentSaving` |
 | `Start/` | Start window: recent local and online presentations, new, open, shared link, account |
 | `Views/` | Editor window (`DocumentView`) |
-| `Slides/` | Slide rendering: `SlideStage` (16:9 stage + block overlay), `DeckWebView`, `SlideView` |
-| `Blocks/` | Live blocks on slides (timer, timer result, screen) and `BlockRegistry` |
+| `Slides/` | Slide rendering: `SlideStage` (editor stage + block overlay), `SceneStage` (stage while presenting, with transitions), `DeckWebView`, `SlideView` |
+| `Blocks/` | Everything on a slide, one folder per type behind `BlockDefinition`; shared code never asks for a type (see `docs/BLOCKS.md`) |
 | `Presentation/` | Running presentation: controller, session/windows, projector and presenter views, key routing, timers, bitmap cache |
 | `Sources/` | Live picture sources: `SourceHub` and `LiveFeed`s for screen blocks, `VideoSource`s for the lab |
 | `Online/` | Account, online presentations, sharing and sync (see `docs/ONLINE.md`) |
@@ -97,7 +99,7 @@ Key principles:
 - Do not restate the code, do not narrate changes, do not leave TODOs without context.
 - `///` doc comments only for API whose meaning is not obvious from its name and type.
 - No file header comments (`// File.swift // cuedeck`), no phase numbers, dates or ticket IDs in code.
-  Requirement IDs (F1–F23) belong in docs, not code.
+  Requirement IDs (F1–F25) belong in docs, not code.
 
 ## Docs
 

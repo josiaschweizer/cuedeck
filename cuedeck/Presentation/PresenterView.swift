@@ -9,25 +9,33 @@ struct PresenterView: View {
         VStack(spacing: 16) {
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Aktuelle Folie").font(.headline).foregroundStyle(.secondary)
-                    SlideStage(
-                        images: controller.images, index: controller.index,
-                        blocks: controller.current?.blocks ?? [])
+                    HStack {
+                        Text("Aktuelle Folie").font(.headline)
+                        Spacer()
+                        if let date = controller.advancesAt {
+                            Text("Weiter automatisch in \(date, style: .timer)")
+                                .monospacedDigit()
+                        }
+                        if controller.motion.timeline.clicks > 0 {
+                            Text("Schritt \(controller.motion.position.step) von \(controller.motion.timeline.clicks)")
+                                .monospacedDigit()
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    SceneStage(images: controller.images, scene: controller.scene, change: controller.change)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
 
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Nächste Folie").font(.headline).foregroundStyle(.secondary)
-                        SlideStage(
-                            images: controller.images, index: controller.nextVisibleIndex,
-                            blocks: controller.nextSlide?.blocks ?? []
-                        )
-                        .overlay {
-                            if controller.nextSlide == nil {
-                                Text("Ende der Präsentation").foregroundStyle(.secondary)
+                        Text(controller.upcoming.isSameSlide ? "Nächster Schritt" : "Nächste Folie").font(.headline)
+                            .foregroundStyle(.secondary)
+                        SceneStage(images: controller.images, scene: controller.upcoming.scene)
+                            .overlay {
+                                if controller.upcoming.scene == nil {
+                                    Text("Ende der Präsentation").foregroundStyle(.secondary)
+                                }
                             }
-                        }
                     }
 
                     Text("\(controller.index + 1) / \(controller.count)")

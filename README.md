@@ -6,9 +6,10 @@ More documents:
 
 - [docs/STATUS.md](docs/STATUS.md) – handover: current state, decisions, open items (read first)
 - [CLAUDE.md](CLAUDE.md) – code guidelines (language, style, comments, build)
-- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) – full requirements analysis (F1–F23, N1–N10, data model, iPhone sources, scope)
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) – full requirements analysis (F1–F25, N1–N10, data model, iPhone sources, scope)
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) – phases, schedule, risks, open items with status
 - [docs/FILE-FORMAT.md](docs/FILE-FORMAT.md) – the `.cuedeck` file, the working folder, fields for elements and animations
+- [docs/BLOCKS.md](docs/BLOCKS.md) – the interface behind all elements, adding a type, what a plugin would still need
 - [docs/BLOCKS-EXAMPLE.md](docs/BLOCKS-EXAMPLE.md) – blocks, timers and sources as JSON, with example file [docs/blocks-example.json](docs/blocks-example.json)
 - [docs/AI.md](docs/AI.md) – working with Claude and ChatGPT: setup, layer names in Figma, tools
 - Online originals in German (Claude Docs): requirements https://claude.ai/artifact/NEJgPqfKPsdQyayAgUFriR · implementation plan https://claude.ai/artifact/PKWYLGHuTjvNFNS751JVLG
@@ -30,7 +31,7 @@ More documents:
 
 - Document app with its own file type `.cuedeck` (type id `ch.josia.cuedeck.project`, MIME `application/x-cuedeck`). Save with ⌘S, autosave afterwards. Finder shows "Cuedeck-Projekt".
 - Start window (at launch, after closing the last presentation, ⇧⌘O): recent files (laptop icon) and online presentations (cloud icon) in one list, new presentation, open file, shared link and account. Presentations opened before are listed without internet too. Code in `cuedeck/Start/`.
-- **Claude and ChatGPT** can do everything in the running app: import exported slides, take over notes and blocks from Figma, set up timers and keys, look at slides and check for mistakes. Backups are saved before. See [docs/AI.md](docs/AI.md).
+- **Claude and ChatGPT** can do everything in the running app: import exported slides, design slides with all elements, take over notes and blocks from Figma, set up timers and keys, look at slides and check for mistakes. Backups are saved before. See [docs/AI.md](docs/AI.md).
 - Import slides: several PNGs or SVGs or a folder, ordered by file name. Slide list with thumbnails on the left, slide on the right, notes field per slide below.
 - Replace a slide: right-click a slide in the list or menu **Präsentation › Folie ersetzen …**, pick one PNG or SVG. Only the picture changes; notes, hidden flag and blocks stay. Thumbnail, editor and a running presentation update right away.
 - Present with ⌘↩ (toolbar or menu "Präsentation"), starting at the current slide.
@@ -44,8 +45,19 @@ More documents:
 - **Result block:** shows a timer's stopped time on another slide, "?:??" before that. Results are saved immediately when stopped (journal file, see decisions). "Ergebnisse zurücksetzen …" in the Präsentation menu (editor) and as a button in the presenter view, both with confirmation.
 - **Screen block:** shows a source slot live (iPhone via USB or window capture, e.g. AirPlay), fill mode `fill`/`fit`, corner radius and an optional Dynamic Island capsule adjustable. The picture extends 1 slide pixel past the block on every side and uses circular corners like the SVG, so no hairline of the slide's placeholder shows between picture and phone frame. Each slot has a main and a fallback source, switchable by key. Connects by itself when plugged in (otherwise retries every 2 s). Several blocks and views share one capture per source. Without a signal: "nicht verbunden".
 - The presenter view also shows all timers (running in green, stopped in bold) and the state of each source slot (connected, USB/window, device name, fallback active).
-- **Block editor** (phase 4): a palette above the slide lists the registry's block types (Timer, Ergebnis, Bildschirm). Click adds a block in the slide center, dragging drops it where it lands. A new block references the first timer or source slot; if the project has none, one is created. On the slide: click selects, drag moves, eight handles resize, snapping to the slide edges and center and to other blocks' edges and centers with pink guides (hold ⌥ to switch it off). Arrow keys move the selected block by 1 px (⇧ 10 px), ⌘D duplicates (20 px offset), ⌫ deletes, Esc deselects. Unselected blocks have a dashed outline so invisible ones can be found. Every change is one undo step (⌘Z / ⇧⌘Z, named in the Edit menu). While presenting, the editor layer is gone and blocks are locked.
-- **Inspector** (right side panel, toolbar button to hide it), three tabs. *Baustein*: position and size in slide pixels; timer and group (timer block), timer and placeholder (result block), source slot, fill/fit, corner radius, Dynamic Island and background color (screen block); text style with font family, weight (Thin to Black), size, color, letter spacing and alignment. Without a selection it lists the slide's blocks. *Timer*: groups (name, start and reset keys), timers (name, group, stop/resume keys, current result), reset-results keys. *Geräte*: the project's device numbers ("Gerät 1", "Gerät 2", …), add or remove a number, and a button to the device manager. Changes apply at once and are saved in the document; text fields apply on ↩ or when leaving the field, color wells after a short pause, so typing is not one undo step per letter.
+- **Designing slides:** "Neue Folie" below the slide list (⇧⌘N) adds a blank slide with a background color. Slides can be duplicated, deleted (right-click or menu **Präsentation**) and reordered by dragging in the list. Slides with a picture from Figma take the same elements on top.
+- **Elements** come from the palette above the slide: text, rectangle, ellipse, line, arrow, image, timer, result, screen. Click adds one in the slide center, dragging drops it where it lands. Pictures (PNG, JPEG, SVG and others) and text can also be dropped or pasted.
+  - Text is written on the slide (double click or ↩), with several lines, bullets ("- ") and bold, italic or colored words (⌘B, ⌘I or the inspector). Meanwhile all keys belong to the text; Esc ends writing.
+  - Lines and arrows are changed by dragging their ends, ⇧ keeps them at steps of 45 degrees.
+  - A double click on a picture crops it: the handles move the frame, dragging moves the picture behind it.
+- **Selecting and arranging:** click, ⇧ click or a frame drawn on the empty slide. Move and resize with snapping to the slide and to other blocks (⌥ off), arrow keys 1 px (⇧ 10 px), ⌘D duplicates, ⌫ deletes, ⌘C ⌘X ⌘V within a slide, to other slides and other presentations. Align, distribute, bring forward and back in the inspector and the menu **Anordnen**. A new timer or screen block uses the first timer or device of the project, or creates one. Every action is one undo step.
+- **Inspector** (right side panel, toolbar button to hide it), four tabs. *Baustein*: position and size in slide pixels, the properties of the selected block's type, order, alignment and opacity, and a list of all elements on the slide with the front one first. Without a selection also the slide's background color. *Timer*: groups (name, start and reset keys), timers (name, group, stop/resume keys, current result), reset-results keys. *Geräte*: the project's device numbers ("Gerät 1", "Gerät 2", …), add or remove a number, and a button to the device manager. Changes apply at once and are saved in the document; text fields apply on ↩ or when leaving the field, color wells after a short pause, so typing is not one undo step per letter.
+- **Animations** (inspector tab *Animation*): blocks appear, disappear, move, change size or opacity, pulse, or dim the others. Each step starts on click, with or after the step before, and has a duration, delay and curve. Texts can appear line by line. Steps are reordered by dragging; "Vorschau" plays them on the slide. Numbers on the slide show which click animates a block. The target of a movement is a violet frame that can be dragged.
+- While presenting, "next" runs the steps before it changes the slide; during a running step it only ends that step. "Back" goes back one step. The presenter view shows "Schritt 2 von 5" and what the next press brings.
+- **Transitions** (inspector without a selection, *Übergang zu dieser Folie*): every slide can come in by cross-fade, push, cover, wipe, magic move or without any, with its own direction, duration and curve. Without a setting the cross-fade of the presentation is used. "Auf alle Folien anwenden" copies the transition to all slides, "Vorschau" plays it on the slide. A small symbol in the slide list marks slides with a transition.
+- **Magic move** («Zauberbewegen»): blocks that are on both slides move to their new place and change size, opacity, color, corner radius and font size on the way; all others fade. Easiest way: duplicate a slide and change the copy. Blocks belong together by their id, otherwise by the same content if it is there only once. A live iPhone picture goes on while it moves.
+- **Going on by itself** (*Weiter zur nächsten Folie*): a slide can go on some time after its last step. A key press always comes first, a black projector stops the clock, and after going back nothing happens by itself. The presenter view shows the time that is left.
+- "Next" during a transition shows the new slide at once. "Back" plays the transition backwards, a jump by number cross-fades.
 - **Device manager** (toolbar button «Geräte», menu Window › Gerätemanager …, ⇧⌘I): every iPhone this Mac has seen, with a connected dot. Reorder by dragging or arrows; position N is "Gerät N". New phones are appended, unplugged ones can be removed. Stored app-wide in the user defaults, so a phone keeps its number across replugging and projects. Screen blocks pick "Gerät 1", "Gerät 2", … in the inspector.
 - **Settings** (⌘,, menu Cuedeck › Einstellungen): all presentation actions with any number of keys each. "Taste drücken" records the next key, including Esc, Space, Page Up/Down, F5, B and period from a clicker. Keys used by more than one action are marked orange with the other actions listed. "Standard wiederherstellen", "Exportieren …" and "Importieren …" (`settings.json`). The lower part shows the keys of the project in the front window (groups, timers, source slots, reset results) and edits them in that document.
 - Blocks can still be loaded from a JSON file via **Präsentation › Bausteine aus JSON laden …** (see [docs/BLOCKS-EXAMPLE.md](docs/BLOCKS-EXAMPLE.md)), handy for positions measured in Figma. Unknown block types and broken entries are skipped instead of making the file unreadable.
@@ -123,7 +135,18 @@ In the editor, ← → (and ↑ ↓, Page Up/Down, Space) change slides while th
 | 01-01 | File format with one JSON file per slide | One ZIP with `presentation.json`, `results.json`, `slides/<id>.json` and `media/<hash>.<ending>` (see [docs/FILE-FORMAT.md](docs/FILE-FORMAT.md)). A change concerns one small file, a damaged slide does not affect the others, and each picture exists once. This replaces `project.json`; older files are converted when they are opened. |
 | 01-01 | Working folder and `FileDocument` | `FileDocument` stays, because it gives undo, tabs, renaming and "Duplicate" for free. It can only write the whole file, so it does that in quiet moments; every change goes to an unpacked working folder on a background queue first. AppKit's own autosave timer is off (`autosavingDelay = 0`). Hidden windows learn about changes late, so quiet saving compares file and folder instead of asking AppKit. |
 | 01-01 | Results journal stays | The working folder is written in the background; the journal is on disk before a stop key returns. Merging the two would have made results less safe. |
-| 01-01 | Elements are blocks | Text, shapes, lines and images use the existing `blocks` list, so selecting, moving, ids and Figma work the same for all. They are only stored so far. |
+| 01-01 | Elements are blocks | Text, shapes, lines and images use the existing `blocks` list, so selecting, moving, ids and Figma work the same for all. |
+| 01-01 | Every element is an encapsulated block | Josia's requirement. Each type has one definition with everything about it (view, inspector, editing, files, checks, AI description), and shared code never asks for a type. Properties are described as data, so most of the inspector, the checks and the MCP schema build themselves. This is meant to allow plugins later (see [docs/BLOCKS.md](docs/BLOCKS.md)); there is no plugin system. |
+| 01-01 | `properties` in the file | What belongs to a type is in its own object instead of next to `x` and `y`. The flat form is still read. Online presentations keep storing the flat form, because older versions of the apps read those rows too. |
+| 01-01 | Same line breaks on Mac and web | The Mac app stores where it wrapped a text, and the web version breaks there. Browsers measure text slightly differently, so their own wrapping would differ now and then. |
+| 01-01 | Animation as a function of time | `SlideTimeline` computes how every block looks at a moment, instead of starting SwiftUI or CSS animations. All windows show the same state, a step can be ended or taken back at any time, and the rules can be tested without a screen. Blocks keep their views, so a live picture goes on while its frame moves. |
+| 01-01 | `change` relative to the design | The target of a movement is stored relative to the block's own place. Moving the block in the editor moves its animation along. |
+| 01-02 | Slide change as a function of time | `SlideChange` computes where both slides are at a moment, like `SlideTimeline` for blocks. Going back is the same with the progress running from 1 to 0, which looks calmer than a second effect. |
+| 01-02 | Flat stage while presenting | Pictures and blocks of both slides lie in one list (`SceneStage`) instead of one view per slide. Only so can a block move over to the next slide and keep its view; a live picture would start anew otherwise. |
+| 01-02 | A change waits for the picture | The old slide stays until the bitmap of the new one is ready, so nothing flashes black. Before, blocks of the old slide vanished at once. |
+| 01-02 | Magic move from property descriptions | What can change gradually follows from the kinds of the properties (numbers, colors, areas). Shared code still never asks for a type; only text adds a rule for its line breaks. Anything else, such as other words, fades from one block to the other on the way. |
+| 01-01 | Editor shows the designed state | Otherwise a block that disappears could not be edited. Thumbnails show the slide after its last step. |
+| 01-01 | Text with markup | Bold, italic, color and bullets are stored as markup in one string, as the notes already do. It is readable in the file and easy for AI apps to write. |
 
 ## Code structure
 
@@ -136,7 +159,9 @@ Everything under `cuedeck/` is part of the app target automatically.
 **Document/**
 - `CuedeckDocument.swift` – `FileDocument` for `.cuedeck`: the open presentation with its media, defines `UTType.cuedeck`.
 - `DeckPackage.swift` – the files inside a `.cuedeck` archive: reading (also the older format) and writing.
-- `ProjectModel.swift`, `Slide.swift`, `Block.swift`, `SlideAnimation.swift` – data model: settings, timers, sources, results; slides; elements; animation steps and transitions.
+- `ProjectModel.swift`, `Slide.swift`, `Block.swift`, `PropertyValues.swift`, `SlideAnimation.swift` – data model: settings, timers, sources, results; slides; elements; animation steps and transitions.
+- `SlideTimeline.swift` – which steps run together and how every block looks at any moment; no UI, tested by `scripts/test-animations.sh`.
+- `SlideChange.swift` – how one slide replaces another, and which blocks belong together in a magic move; tested by the same script.
 - `OpenFields.swift`, `JSONValue.swift` – keep fields and values the app does not know.
 - `MediaPath.swift`, `SlideID.swift` – names of media by content, slide ids that are safe as file names.
 - `WorkingCopy.swift`, `WorkingCopyLeftover.swift` – the unpacked working folder, and what a crash left of it.
@@ -153,19 +178,18 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `SlideFile.swift` – a slide picture to import; adding and replacing pictures.
 - `ZipArchive.swift` – minimal ZIP reader and writer without third-party code (Deflate or Stored, own CRC32).
 
-**Blocks/**
-- `BlockRegistry.swift`, `BlockType.swift` – block types with palette title, symbol, default size, defaults and view; a new block type = a new file plus one entry.
-- `BlockContext.swift`, `EnvironmentValues+Blocks.swift` – what blocks need to draw (timers, sources, results) and the stage scale (width / 1920).
-- `TimerBlockView.swift`, `TimerResultBlockView.swift`, `ScreenBlockView.swift` – the three block types.
-- `BlockText.swift`, `BlockFont.swift`, `Color+Hex.swift` – text styled from the file (font family and weight with system fallback, size in slide pixels, letter spacing, color, alignment).
-- `LiveVideoView.swift` – one display of a source slot (its own `AVSampleBufferDisplayLayer`).
+**Blocks/** (one folder per type behind one interface, see [docs/BLOCKS.md](docs/BLOCKS.md))
+- `Interface/` – `BlockDefinition` (everything about one type), `BlockRegistry` (the list of types), `PropertyDescription` with `PropertySections` (properties as data and the inspector built from it), `BlockCheck`, `BlockEditMode`, `BlockContext` (what is live: timers, sources, results, media).
+- `Text/`, `Shape/`, `Line/`, `Image/`, `Timer/`, `TimerResult/`, `Screen/` – the types. `Text/` also has the markup (`RichText`), the layout and the text field on the slide; `Image/` the crop mode.
+- `Shared/` – used by several types: text style, stroke, fonts, colors, decoded pictures, timer and device pickers.
 
 **Assistant/** (interface for AI apps, see [docs/AI.md](docs/AI.md))
 - `AssistantBridge.swift` – the process `cuedeck --mcp`: MCP on standard input and output.
 - `AssistantSocket.swift`, `AssistantServer.swift`, `AssistantMessage.swift` – connection between the bridge and the running app.
+- `AssistantBlocks.swift` – what the tools and the guide say about block types, from the block definitions.
 - `AssistantTools.swift` – runs the tools; every change goes through the open document with backup, undo step and autosave.
 - `SlideUpdate.swift`, `FigmaSlide.swift` – new pictures for existing slides; notes and blocks from Figma layers.
-- `DeckCheck.swift`, `DeckRenderer.swift` – finds mistakes; pictures of slides with blocks.
+- `DeckCheck.swift`, `AnimationCheck.swift`, `TransitionCheck.swift`, `DeckRenderer.swift` – find mistakes; pictures of slides with blocks.
 - `DeckBackups.swift`, `FolderAccess.swift`, `OpenDecks.swift` – backups, access to folders, the open document windows.
 
 **Views/**
@@ -175,11 +199,19 @@ Everything under `cuedeck/` is part of the app target automatically.
 
 **Editor/**
 - `EditableSlideStage.swift` – the editor's slide: `SlideStage` plus the editing layer, with a live preview while dragging.
-- `BlockEditorLayer.swift` – selection, outlines, moving, resize handles, snapping guides, drop target for the palette.
-- `BlockSnapping.swift`, `ResizeHandle.swift`, `BlockPreview.swift` – snapping to slide and block edges, the eight handles, the frame during a drag.
-- `BlockPalette.swift` – block types from the registry, click or drag.
+- `SlideListView.swift` – the slide list: new, duplicate, delete, reorder.
+- `BlockArrangement.swift` – align, distribute, bring forward and back.
+- `DocumentTextView.swift` – base of the text fields for notes and text blocks; changes go to the document, which has the undo.
+- `SlideSelection.swift` – the selected blocks and what is being edited on the slide.
+- `BlockEditorLayer.swift` – selection, outlines, moving, handles, snapping guides, drop target for the palette, files and text.
+- `BlockSnapping.swift`, `ResizeHandle.swift` – snapping to slide and block edges, the eight handles.
+- `BlockClipboard.swift` – blocks on the pasteboard with their pictures, timers and animations.
+- `AnimationInspector.swift`, `AnimationPreset.swift` – the steps of the slide and their settings.
+- `AnimationPreview.swift`, `AnimationTargetOverlay.swift` – plays the steps in the editor; the draggable target of a movement.
+- `TransitionSection.swift`, `TransitionPreview.swift` – transition and automatic advance of the slide; plays the transition in the editor.
+- `BlockPalette.swift` – the presets of all block types, click or drag.
 - `SlideEditing.swift`, `ProjectEditor.swift` – add, move, nudge, duplicate, delete, hide slide; every change through the document binding with an undo name.
-- `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `DeviceSlotsView.swift` – the inspector and its three tabs.
+- `InspectorView.swift`, `BlockInspector.swift`, `TimerSettingsView.swift`, `DeviceSlotsView.swift` – the inspector and its other tabs.
 - `NotesPane.swift`, `NotesTextView.swift` – notes below the slide with the draggable line, and the text field with bold and italic text.
 - `CommitTextField.swift`, `DeferredColorPicker.swift` – inputs that write once instead of per keystroke or per color step.
 
@@ -195,20 +227,23 @@ Everything under `cuedeck/` is part of the app target automatically.
 - `SlideSurface.swift` – what lies under the blocks: the picture or the background color.
 - `DeckView.swift` – the editor's slide picture: PNG natively, SVG in `DeckWebView`.
 - `SlideView.swift` – single slide at 16:9, either native (`NSImageView`) or WebKit; contains `SlideWebView` (WKWebView without mouse interaction and without a white background).
-- `SlideStage.swift` – shared slide stage for editor, presenter view and projector: black, 16:9, with the block layer on top (`BlockOverlay`, positions in percent, cross-fades with the slide).
+- `SlideStage.swift` – the editor's stage: black, 16:9, with the block layer on top.
+- `SceneStage.swift`, `SlideScene.swift` – the stage while presenting: a slide with its blocks, and both slides during a change.
+- `BlockLayer.swift` – one block as it looks at the moment, used by both stages.
+- `BlockOverlay.swift`, `SlideMotion.swift` – the blocks, positioned in percent, as they look at the current moment of the animations.
 - `DeckWebView.swift` – one WKWebView with all slides stacked, switched via JavaScript; used in the editor.
 
 **Presentation/**
-- `PresentationController.swift` – central presentation state: current slide, next/previous (skipping hidden ones), jump by number + Enter, start time, window state.
+- `PresentationController.swift` – central presentation state: current slide and step, next/previous (skipping hidden slides), jump by number + Enter, start time, window state.
 - `KeyRouter.swift` – key binding table mapping key presses to actions, built from the app-wide bindings and the project's keys; project keys take precedence while the action fits.
 - `PresentationKey.swift` – key names ("pagedown", "f5", "g"), recording from a key press, German display names.
 - `TimerStore.swift` – central state of all timers (start, stop, reset, results).
 - `LivePanel.swift` – timers and source state in the presenter view.
 - `PresentationSession.swift` – opens and places the projector and presenter windows, forwards keys and clicks, reacts to screen changes, ends the presentation.
-- `ProjectorView.swift` – content of the projector window: slide with cross-fade, black on "B" with two screens.
+- `ProjectorView.swift` – content of the projector window: slide with transitions, black on "B" with two screens.
 - `PresenterView.swift` – presenter view: current and next slide, counter, clock, elapsed time, notes, buttons.
 - `SlideImageCache.swift` – renders slides once via a hidden web view at projector resolution into bitmaps, caches the most recent ones and prepares neighbors.
-- `SlideBitmapView.swift` – shows bitmaps from the cache in a CALayer, changes via Core Animation cross-fade.
+- `SlideBitmapView.swift` – shows bitmaps from the cache in a CALayer.
 
 **Sources/**
 - `VideoSource.swift`, `USBDeviceSource.swift`, `WindowCaptureSource.swift` – picture sources of the prototype lab (USB iPhone via CoreMediaIO and AVFoundation, window capture via ScreenCaptureKit).

@@ -2,20 +2,18 @@ import AppKit
 import QuartzCore
 import SwiftUI
 
-/// Shows pre-rendered slide bitmaps from `SlideImageCache`; changes cross-fade via Core Animation.
+/// Shows pre-rendered slide bitmaps from `SlideImageCache`, drawn by Core Animation.
 struct SlideBitmapView: NSViewRepresentable {
     let cache: SlideImageCache
     /// nil shows nothing (e.g. after the last slide).
     let index: Int?
-    /// Cross-fade duration in seconds.
-    var fade: Double = 0
     /// Slides to render ahead of time.
     var prefetch: [Int] = []
 
     func makeNSView(context: Context) -> SlideBitmapHost { SlideBitmapHost() }
 
     func updateNSView(_ view: SlideBitmapHost, context: Context) {
-        view.show(index, from: cache, fade: fade)
+        view.show(index, from: cache)
         cache.prefetch(prefetch)
     }
 }
@@ -45,17 +43,17 @@ final class SlideBitmapHost: NSView {
         imageLayer.frame = bounds
     }
 
-    func show(_ index: Int?, from cache: SlideImageCache, fade: Double) {
+    func show(_ index: Int?, from cache: SlideImageCache) {
         target = index
         // Reload when the resolution changed (different screen).
         guard index != shown || cache.pixelWidth != shownWidth else { return }
         guard let index else {
-            setImage(nil, fade: 0)
+            imageLayer.contents = nil
             shown = nil
             return
         }
         if let image = cache.cached(index) {
-            setImage(image, fade: fade)
+            imageLayer.contents = image
             shown = index
             shownWidth = cache.pixelWidth
             return
@@ -63,20 +61,9 @@ final class SlideBitmapHost: NSView {
         Task { [weak self] in
             let image = await cache.image(index)
             guard let self, self.target == index else { return }
-            self.setImage(image, fade: self.shown == nil ? 0 : fade)
+            self.imageLayer.contents = image
             self.shown = index
             self.shownWidth = cache.pixelWidth
         }
-    }
-
-    private func setImage(_ image: CGImage?, fade: Double) {
-        if fade > 0 {
-            let transition = CATransition()
-            transition.type = .fade
-            transition.duration = fade
-            transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            imageLayer.add(transition, forKey: "fade")
-        }
-        imageLayer.contents = image
     }
 }

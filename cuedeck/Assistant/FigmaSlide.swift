@@ -33,7 +33,7 @@ nonisolated struct FigmaSlide: Decodable {
 }
 
 /// Turns named Figma layers into blocks. The rules are described for people and AIs in `guide.txt`.
-nonisolated struct FigmaImport {
+struct FigmaImport {
     private static let idPrefix = "figma-"
     private(set) var warnings: [String] = []
     private(set) var blockCount = 0
@@ -64,8 +64,9 @@ nonisolated struct FigmaImport {
             let position =
                 blocks.firstIndex { $0.id == block.id }
                 ?? blocks.firstIndex {
-                    !$0.id.hasPrefix(Self.idPrefix) && $0.type == block.type && $0.timer == block.timer
-                        && $0.source == block.source
+                    !$0.id.hasPrefix(Self.idPrefix) && $0.type == block.type
+                        && BlockRegistry.timers(of: $0) == BlockRegistry.timers(of: block)
+                        && BlockRegistry.sources(of: $0) == BlockRegistry.sources(of: block)
                 }
             kept.insert(block.id)
             blockCount += 1
@@ -93,37 +94,23 @@ nonisolated struct FigmaImport {
             warnings.append("Slide \(slide): layer \"\(layer.name)\" is not named cuedeck/<kind>/<label>.")
             return nil
         }
-        var block = Block(
-            id: Self.idPrefix + layer.id, type: "", x: layer.x / BlockFrame.slideSize.width * 100,
-            y: layer.y / BlockFrame.slideSize.height * 100, w: layer.w / BlockFrame.slideSize.width * 100,
-            h: layer.h / BlockFrame.slideSize.height * 100)
-        switch parts[1].lowercased() {
-        case "timer":
-            let timer = Self.timer(labeled: parts[2], in: &project)
-            block.type = "timer"
-            TimerBlockView.configure(&block, in: &project)
-            block.timer = timer
-            block.style = style(of: layer, default: block.style)
-        case "ergebnis", "result":
-            let timer = Self.timer(labeled: parts[2], in: &project)
-            block.type = "timerResult"
-            TimerResultBlockView.configure(&block, in: &project)
-            block.timer = timer
-            block.style = style(of: layer, default: block.style)
-        case "bildschirm", "screen":
-            guard let number = Int(parts[2]), (1...9).contains(number) else {
-                warnings.append("Slide \(slide): \"\(layer.name)\" needs a device number from 1 to 9.")
-                return nil
-            }
-            while project.sources.count < number { project.addSlot() }
-            block.type = "screen"
-            ScreenBlockView.configure(&block, in: &project)
-            block.source = project.sortedSlotIDs[number - 1]
-            block.radius = layer.radius ?? block.radius
-        default:
-            warnings.append("Slide \(slide): unknown kind \"\(parts[1])\"; use timer, ergebnis or bildschirm.")
+        guard
+            let definition = BlockRegistry.definitions.first(where: { $0.figmaKinds.contains(parts[1].lowercased()) })
+        else {
+            let kinds = BlockRegistry.definitions.compactMap(\.figmaKinds.first).joined(separator: ", ")
+            warnings.append("Slide \(slide): unknown kind \"\(parts[1])\"; use one of \(kinds).")
             return nil
         }
+        var block = Block(
+            id: Self.idPrefix + layer.id, type: definition.type, x: layer.x / BlockFrame.slideSize.width * 100,
+            y: layer.y / BlockFrame.slideSize.height * 100, w: layer.w / BlockFrame.slideSize.width * 100,
+            h: layer.h / BlockFrame.slideSize.height * 100)
+        definition.presets[0].configure(&block, &project)
+        if let problem = definition.connect(&block, toFigmaLabel: parts[2], in: &project) {
+            warnings.append("Slide \(slide): \"\(layer.name)\" \(problem).")
+            return nil
+        }
+        takeLooks(from: layer, for: &block, default: block)
         return block
     }
 
@@ -132,12 +119,24 @@ nonisolated struct FigmaImport {
         var block = old
         block.id = new.id
         block.type = new.type
-        block.timer = new.timer
-        block.source = new.source
         block.frame = new.frame
-        if layer.radius != nil { block.radius = new.radius }
-        if layer.text != nil { block.style = style(of: layer, default: old.style) }
+        for property in BlockRegistry.definition(for: new)?.properties ?? [] {
+            switch property.kind {
+            case .timer, .source: block.properties[property.name] = new.properties[property.name]
+            default: break
+            }
+        }
+        takeLooks(from: layer, for: &block, default: old)
         return block
+    }
+
+    /// Corner radius and text style, for types that have them.
+    private func takeLooks(from layer: FigmaSlide.Layer, for block: inout Block, default old: Block) {
+        let names = BlockRegistry.definition(for: block)?.properties.map(\.name) ?? []
+        if let radius = layer.radius, names.contains("radius") { block.properties[property: "radius"] = radius }
+        if layer.text != nil, names.contains("style") {
+            block.properties[property: "style"] = style(of: layer, default: old.properties[property: "style"])
+        }
     }
 
     private func style(of layer: FigmaSlide.Layer, default fallback: TextStyle?) -> TextStyle? {
@@ -152,15 +151,5 @@ nonisolated struct FigmaImport {
         }
         if let align = text.align?.lowercased(), ["left", "center", "right"].contains(align) { style.align = align }
         return style
-    }
-
-    private static func timer(labeled label: String, in project: inout ProjectModel) -> String {
-        let known = project.timers.keys.sorted().first {
-            $0.lowercased() == label.lowercased() || project.timerTitle($0).lowercased() == label.lowercased()
-        }
-        if let known { return known }
-        let id = project.addTimer()
-        project.timers[id]?.label = label
-        return id
     }
 }

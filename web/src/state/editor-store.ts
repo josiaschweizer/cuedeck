@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { makeBlock } from "@/lib/block-types";
+import { makeBlock } from "@/blocks/registry";
 import { newID } from "@/lib/id";
 import { slideHeight, slideWidth, type Block, type Project } from "@/lib/project";
+import { withoutAnimations } from "@/lib/slide-timeline";
 import { edit, useDeck } from "./deck-store";
 
 export type InspectorTab = "block" | "timers" | "devices";
@@ -64,12 +65,12 @@ export function updateBlock(id: string, change: (block: Block, project: Project)
     });
 }
 
-export function addBlock(type: string, centerX?: number, centerY?: number) {
+export function addBlock(preset: string, centerX?: number, centerY?: number) {
     const index = currentIndex();
     if (!useDeck.getState().project.slides[index]) return;
     select(
         edit((project) => {
-            const block = makeBlock(project, type, centerX, centerY);
+            const block = makeBlock(project, preset, centerX, centerY);
             project.slides[index].blocks.push(block);
             return block.id;
         }),
@@ -98,8 +99,15 @@ export function duplicateSelection() {
         y: block.y + (20 / slideHeight) * 100,
     };
     edit(({ slides }) => {
-        const { blocks } = slides[index];
+        const { blocks, animations = [] } = slides[index];
         blocks.splice(blocks.findIndex((candidate) => candidate.id === block.id) + 1, 0, copy);
+        const steps = animations.filter(({ element }) => element === block.id);
+        if (steps.length > 0) {
+            slides[index].animations = [
+                ...animations,
+                ...steps.map((step) => ({ ...structuredClone(step), id: newID(), element: copy.id })),
+            ];
+        }
     });
     select(copy.id);
 }
@@ -110,6 +118,9 @@ export function deleteSelection() {
     const index = currentIndex();
     edit(({ slides }) => {
         slides[index].blocks = slides[index].blocks.filter(({ id }) => id !== block.id);
+        const animations = withoutAnimations(slides[index].animations, ({ element }) => element === block.id);
+        if (animations) slides[index].animations = animations;
+        else delete slides[index].animations;
     });
     select(null);
 }

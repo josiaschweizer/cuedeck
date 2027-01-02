@@ -25,7 +25,13 @@ async function storedCover(id: string): Promise<Cover | undefined> {
     const deck = await deckRepository.load(id);
     const slide = deck?.project.slides[0];
     if (!deck || !slide) return undefined;
-    return { bytes: pictureOf(slide, deck.assets), background: backgroundOf(slide) };
+    return {
+        bytes: pictureOf(slide, deck.assets),
+        background: backgroundOf(slide),
+        blocks: slide.blocks,
+        animations: slide.animations,
+        media: deck.assets,
+    };
 }
 
 export function Home() {

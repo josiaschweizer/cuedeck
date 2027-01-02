@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { confirm } from "@/components/ui/confirm-dialog";
-import { leaveDeck, listDecks, loadCover, removeDeck, type OnlineDeckInfo, type Role } from "@/online/online-decks";
+import { leaveDeck, listDecks, loadBlockMedia, loadCover, removeDeck, type OnlineDeckInfo, type Role } from "@/online/online-decks";
 import { draftIDs, removeDraft } from "@/online/online-drafts";
 import { closeOnline, onlineID } from "@/online/online-sync";
 import { closeDeck, storeNow, useDeck } from "@/state/deck-store";
@@ -69,11 +69,14 @@ export function OnlineDecksSection({ title, attempt }: OnlineDecksSectionProps) 
                     slideCount={deck.slideCount}
                     updatedAt={deck.updatedAt}
                     notes={[roleNotes[deck.role], unsaved.includes(deck.id) && "Änderungen noch nicht online"]}
-                    coverKey={`${deck.cover?.hash} ${deck.cover?.background}`}
+                    coverKey={JSON.stringify(deck.cover)}
                     loadCover={async () =>
                         deck.cover && {
                             bytes: deck.cover.hash ? await loadCover(deck.id, deck.cover.hash) : undefined,
                             background: deck.cover.background,
+                            blocks: deck.cover.blocks,
+                            animations: deck.cover.animations,
+                            media: await loadBlockMedia(deck.id, deck.cover.blocks),
                         }
                     }
                     onRemove={() => attempt(() => remove(deck))}

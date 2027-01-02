@@ -10,6 +10,8 @@ struct DeckCheck: Encodable {
     init(_ document: CuedeckDocument) {
         let project = document.project
         if project.slides.isEmpty { problems.append("The presentation has no slides.") }
+        /// The last slide that is not skipped.
+        var previous: Slide?
         for (index, slide) in project.slides.enumerated() {
             let place = "Slide \(index + 1)"
             if slide.damagedContent != nil {
@@ -17,7 +19,14 @@ struct DeckCheck: Encodable {
             } else if slide.picture != nil {
                 checkPicture(document.picture(of: slide), place)
             }
-            checkBlocks(of: slide, place, in: project)
+            checkBlocks(of: slide, place, in: document)
+            let transition = TransitionCheck(slide, previous: previous)
+            problems += transition.problems.map { "\(place), \($0)" }
+            hints += transition.hints.map { "\(place), \($0)" }
+            if !slide.hidden { previous = slide }
+        }
+        if previous?.advanceAfterMs != nil {
+            hints.append("The last slide has advanceAfterMs, but nothing follows.")
         }
         checkTimers(project)
         checkKeys(project)
@@ -36,57 +45,26 @@ struct DeckCheck: Encodable {
         if size.width < 1920 { problems.append("\(place): \(pixels) is too small; export at 2x (3840 × 2160).") }
     }
 
-    private mutating func checkBlocks(of slide: Slide, _ place: String, in project: ProjectModel) {
+    private mutating func checkBlocks(of slide: Slide, _ place: String, in document: CuedeckDocument) {
         if Set(slide.blocks.map(\.id)).count < slide.blocks.count {
             problems.append("\(place): several blocks have the same id.")
         }
-        let ids = Set(slide.blocks.map(\.id))
-        for step in slide.animations where !ids.contains(step.element) {
-            hints.append("\(place): animation \(step.id) refers to a block that does not exist.")
-        }
+        let animations = AnimationCheck(slide)
+        problems += animations.problems.map { "\(place), \($0)" }
+        hints += animations.hints.map { "\(place), \($0)" }
         for block in slide.blocks {
-            let name = "\(place), block \(block.id)"
-            if (block.w <= 0 || block.h <= 0) && block.type != "line" || block.x < -0.5 || block.y < -0.5
-                || block.x + block.w > 100.5
-                || block.y + block.h > 100.5
-            {
-                problems.append("\(name): reaches outside the slide.")
-            }
-            switch block.type {
-            case "timer", "timerResult":
-                if block.timer.flatMap({ project.timers[$0] }) == nil {
-                    problems.append("\(name): timer \"\(block.timer ?? "")\" does not exist.")
-                }
-                checkText(of: block, name)
-            case "screen":
-                if block.source.flatMap({ project.sources[$0] }) == nil {
-                    problems.append("\(name): device \"\(block.source ?? "")\" does not exist.")
-                }
-            case "text", "shape", "line", "image":
-                hints.append("\(name): \(block.type) blocks are stored but not drawn yet.")
-            default: problems.append("\(name): unknown type \"\(block.type)\".")
-            }
-        }
-    }
-
-    private mutating func checkText(of block: Block, _ name: String) {
-        guard let style = block.style, let size = style.size else { return }
-        let font = BlockFont.resolve(family: style.font, weight: style.weight, size: size)
-        if let family = style.font, !family.isEmpty, font.familyName != family {
-            hints.append("\(name): font \"\(family)\" is not installed on this Mac.")
-        }
-        // Wide enough for times from ten minutes on.
-        let text = NSAttributedString(
-            string: "00:00", attributes: [.font: font, .kern: size * (style.letterSpacing ?? 0) / 100])
-        if text.size().width > block.w / 100 * BlockFrame.slideSize.width + 1 {
-            hints.append("\(name): too narrow for times like 10:00, the text would shrink.")
+            let check = BlockCheck(block, in: document)
+            problems += check.problems.map { "\(place), block \(block.id): \($0)" }
+            hints += check.hints.map { "\(place), block \(block.id): \($0)" }
         }
     }
 
     private mutating func checkTimers(_ project: ProjectModel) {
         let blocks = project.slides.flatMap(\.blocks)
-        let shown = Set(blocks.filter { $0.type == "timer" }.compactMap(\.timer))
-        let results = Set(blocks.filter { $0.type == "timerResult" }.compactMap(\.timer))
+        let shown = blocks.reduce(into: Set<String>()) {
+            $0.formUnion(BlockRegistry.definition(for: $1)?.controlledTimers(of: $1) ?? [])
+        }
+        let results = blocks.reduce(into: Set<String>()) { $0.formUnion(BlockRegistry.timers(of: $1)) }
         for (id, timer) in project.timers.sorted(by: { $0.key < $1.key }) {
             let name = "Timer \(id) (\(project.timerTitle(id)))"
             if timer.stopKeys.isEmpty { problems.append("\(name): has no stop key.") }

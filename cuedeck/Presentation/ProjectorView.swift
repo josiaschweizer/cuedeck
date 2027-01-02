@@ -1,16 +1,14 @@
 import SwiftUI
 
-/// Content of the projector window: black, slide fitted to 16:9, cross-fade between slides.
+/// Content of the projector window: black, slide fitted to 16:9, transitions between slides.
 struct ProjectorView: View {
     let controller: PresentationController
 
     var body: some View {
         ZStack {
             Color.black
-            SlideStage(
-                images: controller.images, index: controller.index,
-                blocks: controller.current?.blocks ?? [],
-                fade: Double(controller.fadeMs) / 1000,
+            SceneStage(
+                images: controller.images, scene: controller.scene, change: controller.change,
                 prefetch: controller.prefetchIndices)
             Color.black
                 .opacity(controller.blackout ? 1 : 0)

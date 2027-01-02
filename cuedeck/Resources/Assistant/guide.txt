@@ -1,4 +1,8 @@
-# Updating a Cuedeck presentation from Figma
+# Cuedeck guide
+
+Two parts: updating a presentation from Figma, and "Designing slides" at the end for slides made in Cuedeck itself.
+
+# Updating a presentation from Figma
 
 The user gives you a folder with exported slides (PNG, 3840 × 2160, named by slide number) and the link of the Figma Slides file. You do the rest.
 
@@ -68,3 +72,57 @@ return {
   }),
 };
 ```
+
+# Designing slides
+
+Slides can be made without Figma: add_slides creates slides with a background color, and blocks of type text, shape, line and image are the elements on them. The same blocks also work on top of a picture slide.
+
+## Steps
+
+1. get_presentation, and render_slides for a few existing slides. New slides should look like them: colors, fonts, sizes, margins.
+2. add_slides (or update_slides for existing ones). Write speaker notes only if the user wants them.
+3. check_presentation, then render_slides for every slide you made or changed. Look at the pictures: does a text run into something, is everything aligned, is the contrast good? Correct it with update_slides.
+4. Tell the user briefly what you made, by slide number.
+
+## Measures
+
+- Positions and sizes (x, y, w, h) are percent of the slide: x and w of 1920 px, y and h of 1080 px. 96 px margin is x 5, y 8.9. A circle needs h = w × 1.7778.
+- Font sizes, strokes, corner radii and dashes are pixels on the 1920 px wide slide. Readable from the back: titles 80–140, text 36 or more.
+- The order of the blocks is their order in depth; the last one is in front.
+
+## Elements
+
+A block has shared fields (id, type, x, y, w, h, opacity, rotation) and "properties", which depend on the type:
+
+{{types}}
+
+- text: give w and leave h out; the block then becomes as high as its text. With verticalAlign "middle" or "bottom" give h too. Fonts that are always there: "Geist" and "Geist Mono"; without a font the system font is used.
+- shape: "color" fills it, "stroke" outlines it. Text in a box is a text block after the shape, with the same frame and verticalAlign "middle".
+- line: an arrow pointing left has startCap "arrow".
+- image: "file" next to the shared fields, with an absolute path. For a folder of pictures, look into it with your own file tools or ask the user for the names, then use one image block per picture. Without h the picture keeps its shape.
+- Example: {"type": "text", "x": 5, "y": 9, "w": 60, "properties": {"text": "Titel", "style": {"font": "Geist", "size": 110, "weight": "semibold"}}}
+- Keep the id of an element that appears on several slides, for example with copyOf. It then counts as the same element.
+
+## Animations
+
+Each slide has a list "animations": steps in the order they run. They work for every type of block, also on picture slides.
+
+- Use them only if the user wants them or they help to tell something step by step. Few and short ones; the same effect for the same kind of thing.
+- "element" is the id of a block on the slide. For new blocks choose the id yourself in the same call.
+- A block with a step "in" is invisible until then. Place it where it ends up.
+- Steps with the trigger "click" wait for the user; "withPrevious" and "afterPrevious" join the click before.
+- An arrow that comes in on click: {"element": "arrow", "kind": "in", "effect": "move", "direction": "left"}. An arrow that seems to be drawn: effect "wipe" from the side where it starts.
+- A list point by point: {"element": "list", "kind": "in", "byPart": true}.
+- Show something, then move it aside: first a step "in", then {"element": "photo", "kind": "change", "to": {"dx": -25, "scale": 0.6}}.
+- render_slides shows the end of a slide; with "step" it shows the slide after that many clicks. Check at least the first and the last one.
+
+## Transitions between slides
+
+Each slide can have a "transition": how it replaces the slide before it. Without one, slides cross-fade.
+
+- Use the same one for the whole presentation, or only for slides where it means something. Calm is better than varied.
+- "magic" moves blocks that are on both slides to their new place, and changes their size, color, corner radius and font size on the way. Everything else fades. It is the best way to let a picture grow, rearrange things or go from an overview to a detail.
+- For magic: add a slide with "copyOf" the one before and "transition": {"effect": "magic"}, then move or change its blocks with update_slides. They keep their ids, which is how they are recognized. A text that is wrapped differently or has other words fades into the new one on the way.
+- It starts from how the old slide looks after all its animations, and ends with how the new one looks before its first step. A block that only comes in by an animation on the new slide does not move over.
+- "advanceAfterMs" goes on without a click. Only use it if the user asks for it.
+- render_slides cannot show a transition. Tell the user to press "Vorschau" in the inspector, or to present.

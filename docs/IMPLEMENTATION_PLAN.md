@@ -69,7 +69,7 @@ All 18 Must requirements should be in by 2027-01-03; nothing new after that.
 6. **Real deck (01-04):** take frame positions from Figma, place blocks on slides 02, 22, 32, assign clicker keys.
 7. **Dress rehearsal (01-05 – 01-06):** in the classroom with projector, both iPhones (hotspot only if AirPlay is used) and switching to the fallback source. Bug fixes only.
 
-Reordering and deleting slides (rest of F3, Could) are still missing.
+Reordering and deleting slides (rest of F3) came with the slide editor on 2027-01-01, see [STATUS.md](STATUS.md).
 
 ## Risks and fallbacks
 

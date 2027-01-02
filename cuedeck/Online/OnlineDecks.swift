@@ -184,6 +184,7 @@ struct OnlineDecks {
             slides: try changes.slides.map { change in
                 let entry = change.entry
                 var data = try JSONValue(encoding: entry.slide).objectValue ?? [:]
+                if case .array(let blocks) = data["blocks"] { data["blocks"] = .array(blocks.map(Block.flat)) }
                 // The name of this field in rows since the first online version.
                 data["file"] = entry.hash.map { .string(OnlineContent.path(for: $0, data: media[$0])) }
                 return SlideRow(

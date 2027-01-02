@@ -26,7 +26,11 @@ struct DocumentView: View {
     @State private var online = OnlineSync()
     @State private var isSharing = false
     @State private var isUploading = false
-    @State private var selectedBlockID: String?
+    @State private var selection = SlideSelection()
+    @State private var preview = AnimationPreview()
+    @State private var transitionPreview = TransitionPreview()
+    @State private var pickingFiles = false
+    @State private var replacingContent = false
     @State private var showsInspector = true
     @State private var columnHeight: CGFloat = 0
     @State private var inspectorTab = InspectorView.Tab.block
@@ -46,75 +50,38 @@ struct DocumentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(
-                selection: Binding<Int?>(
-                    get: { slides.indices.contains(index) ? index : nil },
-                    set: {
-                        if let newIndex = $0 {
-                            index = newIndex
-                            canvasFocused = true
-                        }
-                    }
-                )
-            ) {
-                ForEach(Array(slides.enumerated()), id: \.offset) { i, slide in
-                    HStack(spacing: 8) {
-                        Text("\(i + 1)")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(width: 22, alignment: .trailing)
-                        // Native thumbnails: one web view per list row would be too heavy.
-                        SlideView(
-                            data: document.picture(of: slide), renderer: .native, maxPixels: 320,
-                            background: document.surface(of: slide).color
-                        )
-                        .frame(width: 112)
-                        .opacity(slide.hidden ? 0.35 : 1)
-                        .overlay(alignment: .bottomTrailing) {
-                            if slide.hidden {
-                                Image(systemName: "eye.slash.fill")
-                                    .font(.caption)
-                                    .padding(3)
-                                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 4))
-                                    .padding(3)
-                            }
-                        }
-                    }
-                    .tag(i)
-                    .help(slide.hidden ? "Ausgeblendet: wird beim Präsentieren übersprungen" : "")
-                    .contextMenu {
-                        Button(slide.hidden ? "Folie einblenden" : "Folie ausblenden") {
-                            editing.setHidden(!slide.hidden, slide: i)
-                        }
-                        .disabled(!canEdit)
-                        Button("Folie ersetzen …") { replacingSlide = i }
-                            .disabled(!canEdit)
-                    }
-                }
-            }
+            SlideListView(
+                document: document, results: resultsStore.results, index: $index, isEditable: isEditable,
+                editing: editing, onActivate: { canvasFocused = true }, onReplace: { replacingSlide = $0 }
+            )
             .navigationSplitViewColumnWidth(min: 170, ideal: 190)
         } detail: {
             VStack(spacing: 0) {
-                BlockPalette(isEnabled: isEditable && currentSlide != nil) { typeID in
-                    selectedBlockID = editing.add(type: typeID)
-                    canvasFocused = true
+                BlockPalette(isEnabled: isEditable && currentSlide != nil) { presetID in
+                    add(presetID)
                 }
                 Divider()
                 ZStack {
                     Color(nsColor: .underPageBackgroundColor)
                     if let slide = currentSlide {
                         EditableSlideStage(
-                            deck: document.surfaces, index: index, blocks: slide.blocks,
-                            isEditable: isEditable, selection: $selectedBlockID, editing: editing,
-                            onActivate: { canvasFocused = true }
+                            deck: document.surfaces, index: index, slide: slide,
+                            isEditable: isEditable && !transitionPreview.isRunning, selection: selection,
+                            editing: editing, motion: preview.motion, onActivate: { canvasFocused = true }
                         )
+                        .overlay {
+                            if let scene = transitionPreview.scene, let images = transitionPreview.images {
+                                SceneStage(images: images, scene: scene, change: transitionPreview.change)
+                            }
+                        }
                         .environment(\.blockContext, editorBlockContext)
                         .padding(24)
                     } else {
                         ContentUnavailableView(
                             "Noch keine Folien", systemImage: "rectangle.stack",
                             description: Text(
-                                "SVG- oder PNG-Dateien oder einen Ordner über «Folien importieren» hinzufügen."))
+                                "Mit «Neue Folie» links selbst gestalten, oder SVG- und PNG-Dateien über «Folien "
+                                    + "importieren» hinzufügen."))
                     }
                 }
                 .contentShape(Rectangle())
@@ -122,7 +89,20 @@ struct DocumentView: View {
                 .focusEffectDisabled()
                 .focused($canvasFocused)
                 .onKeyPress(phases: [.down, .repeat], action: handleCanvasKey)
-                .onTapGesture { canvasFocused = true }
+                .onTapGesture {
+                    selection.ids = []
+                    canvasFocused = true
+                }
+                .onCopyCommand { copySelection() }
+                .onCutCommand { copySelection(andDelete: true) }
+                .onPasteCommand(of: [.cuedeckElements, .fileURL, .plainText] + BlockRegistry.fileTypes) { _ in paste() }
+                .onCommand(#selector(NSResponder.selectAll(_:))) { selection.ids = Set(editing.blocks.map(\.id)) }
+                .fileImporter(
+                    isPresented: $pickingFiles, allowedContentTypes: BlockRegistry.fileTypes,
+                    allowsMultipleSelection: true
+                ) { result in
+                    addFiles(result)
+                }
 
                 notesPane
                 Divider()
@@ -138,7 +118,7 @@ struct DocumentView: View {
                     }
                     Spacer()
                     onlineStatus
-                    Text(selectedBlockID == nil ? "← → blättern" : "Pfeiltasten verschieben · Esc hebt Auswahl auf")
+                    Text(selection.ids.isEmpty ? "← → blättern" : "Pfeiltasten verschieben · Esc hebt Auswahl auf")
                         .foregroundStyle(.secondary)
                 }
                 .font(.callout)
@@ -160,8 +140,13 @@ struct DocumentView: View {
                 InspectorView(
                     project: document.project, results: resultsStore.results, editing: editing,
                     isEditable: isEditable,
-                    selection: $selectedBlockID, tab: $inspectorTab
+                    selection: selection, preview: preview, transitionPreview: transitionPreview,
+                    onPreviewTransition: previewTransition, tab: $inspectorTab,
+                    onReplaceContent: { replacingContent = true }
                 )
+                .fileImporter(isPresented: $replacingContent, allowedContentTypes: BlockRegistry.fileTypes) { result in
+                    replaceContent(result)
+                }
                 .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
             }
         }
@@ -207,6 +192,7 @@ struct DocumentView: View {
             activateDocument()
         }
         .onDisappear {
+            stopPreviews()
             online.stop()
             saving.stop()
             ActiveDocument.shared.deactivate(id: windowID)
@@ -216,8 +202,13 @@ struct DocumentView: View {
         .onChange(of: controlActiveState) { _, state in
             if state == .key { activateDocument() }
         }
-        .onChange(of: index) {
-            selectedBlockID = nil
+        .onChange(of: currentSlide?.id) {
+            selection.ids = []
+            stopPreviews()
+        }
+        .onChange(of: isEditable) {
+            selection.ids = []
+            stopPreviews()
         }
         .onChange(of: document.assets.keys) { documentChanged() }
         .onChange(of: fileURL) {
@@ -232,9 +223,8 @@ struct DocumentView: View {
         .onChange(of: document.project.slides) { _, newSlides in
             index = min(index, max(newSlides.count - 1, 0))
             presentation?.controller.replaceSlides(of: document)
-            if let selectedBlockID, !(currentSlide?.blocks.contains { $0.id == selectedBlockID } ?? false) {
-                self.selectedBlockID = nil
-            }
+            selection.keep(currentSlide?.blocks ?? [])
+            stopPreviews()
         }
         .onChange(of: document.project) { _, project in
             presentation?.controller.replaceProject(project)
@@ -270,8 +260,14 @@ struct DocumentView: View {
                 replaceSlide: canEdit && slides.indices.contains(index) ? { replacingSlide = index } : nil,
                 toggleSlideHidden: currentSlide == nil || !canEdit ? nil : { toggleCurrentSlideHidden() },
                 currentSlideHidden: currentSlide?.hidden ?? false,
-                duplicateBlock: selectedBlockID == nil || !isEditable ? nil : { duplicateSelectedBlock() },
-                deleteBlock: selectedBlockID == nil || !isEditable ? nil : { deleteSelectedBlock() }))
+                addSlide: isEditable ? { addSlide() } : nil,
+                duplicateSlide: isEditable && currentSlide != nil ? { index = editing.duplicateSlide(at: index) } : nil,
+                deleteSlide: isEditable && currentSlide != nil ? { editing.deleteSlide(at: index) } : nil,
+                // While typing in a block, these would act on the block instead of the text.
+                selectedCount: isEditable && !selection.isTyping ? selection.ids.count : 0,
+                duplicateBlocks: { selection.ids = editing.duplicate(selection.ids) },
+                deleteBlocks: { editing.delete(selection.ids) },
+                arrange: { editing.arrange(selection.ids, $0) }))
     }
 
     /// Makes this the document that the settings window and AI apps work on.
@@ -339,15 +335,20 @@ struct DocumentView: View {
 
     /// Arrow keys move the selected block (⇧ in larger steps), otherwise they change slides.
     private func handleCanvasKey(_ press: KeyPress) -> KeyPress.Result {
-        if let id = selectedBlockID, isEditable {
+        // The canvas gets keys before the text view on the slide.
+        guard !selection.isTyping else { return .ignored }
+        if !selection.ids.isEmpty, isEditable {
             let distance = press.modifiers.contains(.shift) ? 10.0 : 1.0
             switch press.key {
-            case .leftArrow: editing.nudge(id, dx: -distance, dy: 0)
-            case .rightArrow: editing.nudge(id, dx: distance, dy: 0)
-            case .upArrow: editing.nudge(id, dx: 0, dy: -distance)
-            case .downArrow: editing.nudge(id, dx: 0, dy: distance)
-            case .delete, .deleteForward: deleteSelectedBlock()
-            case .escape: selectedBlockID = nil
+            case .leftArrow: editing.nudge(selection.ids, dx: -distance, dy: 0)
+            case .rightArrow: editing.nudge(selection.ids, dx: distance, dy: 0)
+            case .upArrow: editing.nudge(selection.ids, dx: 0, dy: -distance)
+            case .downArrow: editing.nudge(selection.ids, dx: 0, dy: distance)
+            // ⌫ arrives as U+007F, while `.delete` stands for U+0008.
+            case .delete, .deleteForward, "\u{7F}": editing.delete(selection.ids)
+            case .return: return editSelectedBlock()
+            case .escape:
+                if selection.mode != nil { selection.endEditing() } else { selection.ids = [] }
             default: return navigationKey(press)
             }
             return .handled
@@ -365,15 +366,82 @@ struct DocumentView: View {
         return .handled
     }
 
-    private func duplicateSelectedBlock() {
-        guard let id = selectedBlockID else { return }
-        selectedBlockID = editing.duplicate(id) ?? id
+    /// Hidden slides are skipped, as when presenting.
+    private var previewTransition: (() -> Void)? {
+        guard let earlier = slides[..<min(index, slides.count)].lastIndex(where: { !$0.hidden }) else { return nil }
+        return {
+            preview.stop()
+            transitionPreview.play(document, from: earlier, to: index)
+        }
     }
 
-    private func deleteSelectedBlock() {
-        guard let id = selectedBlockID else { return }
-        editing.delete(id)
-        selectedBlockID = nil
+    private func stopPreviews() {
+        preview.stop()
+        transitionPreview.stop()
+    }
+
+    private func addSlide() {
+        index = editing.addSlide()
+        canvasFocused = true
+    }
+
+    /// Adds a block from the palette. Some types start editing it at once, e.g. text.
+    private func add(_ presetID: String) {
+        canvasFocused = true
+        if BlockRegistry.presets.first(where: { $0.id == presetID })?.needsFile == true {
+            pickingFiles = true
+            return
+        }
+        guard let id = editing.add(presetID), let block = editing.blocks.first(where: { $0.id == id }) else { return }
+        selection.ids = [id]
+        if BlockRegistry.definition(for: block)?.editsNewBlocks == true {
+            selection.beginEditing(block, isNew: true, in: editing)
+        }
+    }
+
+    private func editSelectedBlock() -> KeyPress.Result {
+        guard let block = editing.blocks.first(where: { $0.id == selection.single }),
+            selection.beginEditing(block, in: editing)
+        else { return .ignored }
+        return .handled
+    }
+
+    private func addFiles(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result else { return }
+        let contents = urls.compactMap { BlockRegistry.content(ofFile: $0) }
+        importError = contents.count < urls.count ? "Nicht jede Datei lässt sich verwenden." : ""
+        if !contents.isEmpty { selection.ids = editing.add(contents) }
+        canvasFocused = true
+    }
+
+    private func replaceContent(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result, let id = selection.single else { return }
+        guard let content = BlockRegistry.content(ofFile: url) else {
+            importError = "«\(url.lastPathComponent)» lässt sich nicht verwenden."
+            return
+        }
+        importError = ""
+        editing.replaceContent(of: id, with: content)
+    }
+
+    private func copySelection(andDelete deletes: Bool = false) -> [NSItemProvider] {
+        let blocks = editing.blocks.filter { selection.ids.contains($0.id) }
+        guard !blocks.isEmpty, !deletes || isEditable else { return [] }
+        let content = BlockClipboard(blocks, on: currentSlide, from: document)
+        if deletes { editing.delete(selection.ids) }
+        return [content.itemProvider]
+    }
+
+    /// Blocks, or whatever a block type can use, e.g. pictures or text.
+    private func paste() {
+        guard isEditable, currentSlide != nil else { return }
+        let pasteboard = NSPasteboard.general
+        if let content = BlockClipboard.read(from: pasteboard) {
+            selection.ids = editing.paste(content)
+            return
+        }
+        let contents = BlockRegistry.contents(of: pasteboard)
+        if !contents.isEmpty { selection.ids = editing.add(contents) }
     }
 
     private func toggleCurrentSlideHidden() {
@@ -382,7 +450,9 @@ struct DocumentView: View {
     }
 
     private var editorBlockContext: BlockContext {
-        BlockContext(results: resultsStore.results, slotLabels: document.project.sources.mapValues(\.label))
+        BlockContext(
+            results: resultsStore.results, media: document.assets,
+            slotLabels: document.project.sources.mapValues(\.label))
     }
 
     /// Takes over what had not reached the file before a crash, and starts saving and syncing.
@@ -411,6 +481,7 @@ struct DocumentView: View {
             let data = try Data(contentsOf: url)
             var project = document.project
             let count = try BlockImport.decode(data).apply(to: &project)
+            project.updateBlocks(since: document.project)
             document.project = project
             importError = ""
             statusMessage = "\(count) Bausteine aus «\(url.lastPathComponent)» übernommen."
@@ -452,7 +523,7 @@ struct DocumentView: View {
     /// Starts presenting from the current slide.
     private func startPresentation() {
         guard !slides.isEmpty, presentation == nil else { return }
-        selectedBlockID = nil
+        selection.ids = []
         let controller = PresentationController(
             document: document, results: resultsStore.results, startIndex: index,
             keyBindings: KeyBindingStore.shared.bindings)
@@ -506,17 +577,22 @@ struct DocumentActions: Equatable {
     let replaceSlide: (() -> Void)?
     let toggleSlideHidden: (() -> Void)?
     let currentSlideHidden: Bool
-    /// nil without a selected block or while presenting.
-    let duplicateBlock: (() -> Void)?
-    let deleteBlock: (() -> Void)?
+    /// nil when slides cannot be changed now.
+    let addSlide: (() -> Void)?
+    let duplicateSlide: (() -> Void)?
+    let deleteSlide: (() -> Void)?
+    /// Blocks that the commands below act on.
+    let selectedCount: Int
+    let duplicateBlocks: () -> Void
+    let deleteBlocks: () -> Void
+    let arrange: (BlockArrangement) -> Void
 
     static func == (a: Self, b: Self) -> Bool {
         a.id == b.id && (a.replaceSlide == nil) == (b.replaceSlide == nil)
             && (a.importBlocks == nil) == (b.importBlocks == nil)
             && (a.toggleSlideHidden == nil) == (b.toggleSlideHidden == nil)
-            && a.currentSlideHidden == b.currentSlideHidden
-            && (a.duplicateBlock == nil) == (b.duplicateBlock == nil)
-            && (a.deleteBlock == nil) == (b.deleteBlock == nil)
+            && a.currentSlideHidden == b.currentSlideHidden && a.selectedCount == b.selectedCount
+            && (a.addSlide == nil) == (b.addSlide == nil) && (a.duplicateSlide == nil) == (b.duplicateSlide == nil)
     }
 }
 

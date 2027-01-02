@@ -18,31 +18,9 @@ export interface Frame {
     h: number;
 }
 
-export interface TextStyle {
-    font?: string;
-    weight?: string;
-    /** Percent of the font size, as in Figma. */
-    letterSpacing?: number;
-    /** Slide pixels; without it the text follows the block height. */
-    size?: number;
-    color?: string;
-    align?: string;
-    /** Text block: "top", "middle" or "bottom". */
-    verticalAlign?: string;
-    /** Text block: percent of the font size, as in Figma. */
-    lineHeight?: number;
-}
-
-/** Outline of a shape, or the line itself; lengths in slide pixels. */
-export interface Stroke {
-    color?: string;
-    width?: number;
-    dash?: number[];
-}
-
 /**
- * An element on a slide. `type` decides which of the optional fields are used. "text", "shape", "line" and "image" are
- * only stored so far, nothing draws them yet.
+ * An element on a slide. These fields are the same for every type; what the properties mean only the type's definition
+ * in src/blocks knows.
  */
 export interface Block extends Frame {
     /** Stays the same for the life of the block, because animation steps refer to it. */
@@ -52,27 +30,7 @@ export interface Block extends Frame {
     rotation?: number;
     /** 0 to 1. */
     opacity?: number;
-    timer?: string;
-    placeholder?: string;
-    style?: TextStyle;
-    source?: string;
-    /** How a picture fits its frame, not a color: "fill" or "fit". */
-    fill?: string;
-    radius?: number;
-    island?: boolean;
-    background?: string;
-    text?: string;
-    /** "rectangle" or "ellipse". */
-    shape?: string;
-    /** Inside a shape; without it the shape is empty. */
-    color?: string;
-    stroke?: Stroke;
-    /** Line: from bottom left to top right instead of top left to bottom right. */
-    flipped?: boolean;
-    startCap?: string;
-    endCap?: string;
-    /** Image: path inside the file, e.g. "media/<hash>.png". */
-    media?: string;
+    properties: Record<string, unknown>;
 }
 
 /** One animation step. A step whose element does not exist is skipped. */
@@ -80,24 +38,33 @@ export interface SlideAnimation {
     id: string;
     /** Id of the block. */
     element: string;
-    /** "fade", "move", "scale" or "wipe". */
+    /** To appear or disappear: "fade", "move", "scale" or "wipe". As emphasis: "pulse" or "dim" (dims all others). */
     effect: string;
-    /** "in", "out" or "emphasis". */
+    /** "in", "out", "change" (goes to `to`) or "emphasis". */
     kind: string;
     /** "click", "withPrevious" or "afterPrevious". */
     trigger: string;
     direction?: string;
     durationMs: number;
     delayMs: number;
-    /** "linear", "easeIn", "easeOut" or "easeInOut". */
+    /** "linear", "easeIn", "easeOut", "easeInOut" or "spring". */
     curve: string;
+    /**
+     * Where a "change" ends, relative to the element as it was designed: `dx` and `dy` in percent of the slide, factors
+     * for size and opacity. Missing values stay as they are.
+     */
+    to?: { dx?: number; dy?: number; scale?: number; opacity?: number };
+    /** The parts of the element, e.g. the lines of a text, appear one after the other. */
+    byPart?: boolean;
 }
 
 /** How a slide replaces the one before it. */
 export interface SlideTransition {
-    /** "none", "fade", "push" or "wipe". */
+    /** "none", "fade", "push", "cover", "wipe" or "magic" (blocks on both slides move to their new place). */
     effect: string;
+    /** The side the new slide comes from: "left", "right" (default), "top" or "bottom". */
     direction?: string;
+    /** Otherwise the presentation's fade time. */
     durationMs?: number;
     curve?: string;
 }
@@ -113,6 +80,8 @@ export interface Slide {
     /** Steps in the order they run. */
     animations?: SlideAnimation[];
     transition?: SlideTransition;
+    /** Goes on to the next slide by itself this long after the last step; otherwise on click. */
+    advanceAfterMs?: number;
     /**
      * Content of a slide file that could not be read, empty if the file was missing. The slide then stands in for it.
      * Never part of the slide's JSON.
@@ -242,18 +211,40 @@ export function keyField(keys: string[]): KeyField | undefined {
     return keys.length > 1 ? keys : keys[0];
 }
 
+const sharedFields = ["id", "type", "x", "y", "w", "h", "rotation", "opacity"];
+
+const pick = (fields: Json, isWanted: (name: string) => boolean): Json =>
+    Object.fromEntries(Object.entries(fields).filter(([name]) => isWanted(name)));
+
 function readBlock(raw: Json): Block {
+    // The older flat form has the properties next to the shared fields.
+    const shared = isObject(raw.properties) ? raw : pick(raw, (name) => sharedFields.includes(name));
+    const properties = isObject(raw.properties) ? raw.properties : pick(raw, (name) => !sharedFields.includes(name));
     const block: Block = {
-        ...raw,
+        ...shared,
         type: string(raw.type),
         id: string(raw.id) || newID(),
         x: number(raw.x, 0),
         y: number(raw.y, 0),
         w: number(raw.w, 20),
         h: number(raw.h, 10),
-        style: isObject(raw.style) ? raw.style : undefined,
+        rotation: number(raw.rotation, undefined),
+        opacity: number(raw.opacity, undefined),
+        properties: { ...properties },
     };
-    return noting(block, raw, ["x", "y", "w", "h", "style"]);
+    return noting(block, raw, ["x", "y", "w", "h", "rotation", "opacity"]);
+}
+
+/**
+ * A block in the older flat form, which every app version can read. Stays as it is where the flat form would be
+ * ambiguous. Same rule as `Block.flat` in the Mac app.
+ */
+export function flatBlock(block: Block): object {
+    const { properties, ...shared } = block;
+    const isAmbiguous =
+        Object.keys(shared).some((name) => !sharedFields.includes(name)) ||
+        Object.keys(properties).some((name) => name === "properties" || sharedFields.includes(name));
+    return isAmbiguous ? block : { ...shared, ...properties };
 }
 
 const isBlock = (entry: Json) => typeof entry.type === "string";
@@ -291,9 +282,10 @@ function readSlide(entry: Json): Slide {
         transition: isObject(raw.transition)
             ? { ...raw.transition, effect: string(raw.transition.effect, "fade") }
             : undefined,
+        advanceAfterMs: number(raw.advanceAfterMs, undefined),
     };
     if (raw.picture === "") delete raw.picture;
-    return noting(slide, raw, ["picture", "background", "notes", "hidden", "blocks", "transition"]);
+    return noting(slide, raw, ["picture", "background", "notes", "hidden", "blocks", "transition", "advanceAfterMs"]);
 }
 
 /** An empty slide in place of one that cannot be read. */
@@ -478,3 +470,7 @@ export function addSlot(project: Project): string {
     project.sources[id] = { label: "", sources: [{ type: "usb" }] };
     return id;
 }
+
+/** The first timer, or a new one if there is none yet. */
+export const anyTimer = (project: Project) => Object.keys(project.timers).sort()[0] ?? addTimer(project);
+export const anySlot = (project: Project) => Object.keys(project.sources).sort()[0] ?? addSlot(project);

@@ -2,7 +2,7 @@
   {
     "name": "get_guide",
     "title": "Anleitung lesen",
-    "description": "How to update a presentation from exported slides and a Figma Slides file, step by step, with the script that reads notes and placeholder layers from Figma. Read this first whenever new slide pictures or Figma are involved.",
+    "description": "How to update a presentation from exported slides and a Figma Slides file, step by step, with the script that reads notes and placeholder layers from Figma, and how to design slides in Cuedeck itself. Read this first whenever new slide pictures, Figma or the design of slides are involved.",
     "inputSchema": {
       "type": "object",
       "properties": {},
@@ -85,7 +85,7 @@
   {
     "name": "get_presentation",
     "title": "Präsentation lesen",
-    "description": "Everything in a presentation: slides with ids, notes and blocks, timers, timer groups, devices and keys.",
+    "description": "Everything in a presentation: slides with ids, notes, blocks, animations and transitions, timers, timer groups, devices and keys.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -283,9 +283,89 @@
     }
   },
   {
+    "name": "add_slides",
+    "title": "Folien hinzufügen",
+    "description": "Adds new slides without a picture, with a background color, blocks, animations and a transition, or copies of slides. Read \"Designing slides\" in get_guide first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "presentation": {
+          "type": "string",
+          "description": "Id from list_presentations. Not needed while only one presentation is open."
+        },
+        "after": {
+          "description": "Slide number or id after which the new slides go; 0 for the beginning. Default: at the end.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "slides": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "copyOf": {
+                "description": "Number or id of a slide to copy. The blocks keep their ids, so they count as the same elements. Given fields replace those of the copy.",
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "background": {
+                "type": "string",
+                "description": "Background color #RRGGBB. Default: black."
+              },
+              "notes": {
+                "type": "string",
+                "description": "Complete speaker notes. Markdown for bold and italic."
+              },
+              "hidden": {
+                "type": "boolean",
+                "description": "Hidden slides are skipped while presenting."
+              },
+              "blocks": {
+                "type": "array",
+                "items": "{{block}}"
+              },
+              "animations": {
+                "type": "array",
+                "description": "Animation steps in the order they run; replaces all steps of the slide, so include those that should stay, with their id. [] removes all.",
+                "items": "{{animation}}"
+              },
+              "transition": "{{transition}}",
+              "advanceAfterMs": {
+                "type": "number",
+                "description": "Go on to the next slide by itself this many milliseconds after the last animation. A key press still goes on at once. Only if the user wants it. -1: wait for a click again (the default)."
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "slides"
+      ]
+    },
+    "annotations": {
+      "title": "Folien hinzufügen",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "update_slides",
     "title": "Folien bearbeiten",
-    "description": "Changes notes, hidden flag or blocks of slides by hand. Only given fields change. \"blocks\" replaces all blocks of the slide, so include those that should stay.",
+    "description": "Changes notes, hidden flag, background, blocks, animations, transition or automatic advance of slides. Only given fields change. \"blocks\" replaces all blocks of the slide (animations of removed blocks go too), so include those that should stay, with all their fields and their id. Read \"Designing slides\" in get_guide before designing.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -320,125 +400,27 @@
                 "type": "boolean",
                 "description": "Hidden slides are skipped while presenting."
               },
+              "background": {
+                "type": "string",
+                "description": "Background color #RRGGBB, visible on slides without a picture."
+              },
+              "removePicture": {
+                "type": "boolean",
+                "description": "true removes the full-slide picture, so that the background shows. Only if the user asked for it."
+              },
               "blocks": {
                 "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": [
-                    "type",
-                    "x",
-                    "y",
-                    "w",
-                    "h"
-                  ],
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "description": "Keep it for existing blocks; leave out for new ones."
-                    },
-                    "type": {
-                      "type": "string",
-                      "enum": [
-                        "timer",
-                        "timerResult",
-                        "screen"
-                      ],
-                      "description": "Running timer, stopped time of a timer, or live iPhone picture."
-                    },
-                    "x": {
-                      "type": "number",
-                      "description": "Left edge in percent of the slide width (0–100)."
-                    },
-                    "y": {
-                      "type": "number",
-                      "description": "Top edge in percent of the slide height."
-                    },
-                    "w": {
-                      "type": "number",
-                      "description": "Width in percent of the slide width."
-                    },
-                    "h": {
-                      "type": "number",
-                      "description": "Height in percent of the slide height."
-                    },
-                    "timer": {
-                      "type": "string",
-                      "description": "timer, timerResult: id of a timer."
-                    },
-                    "placeholder": {
-                      "type": "string",
-                      "description": "timerResult: text before the timer was stopped, usually ?:??"
-                    },
-                    "source": {
-                      "type": "string",
-                      "description": "screen: id of a device."
-                    },
-                    "fill": {
-                      "type": "string",
-                      "enum": [
-                        "fill",
-                        "fit"
-                      ],
-                      "description": "screen: crop to the frame or show everything."
-                    },
-                    "radius": {
-                      "type": "number",
-                      "description": "screen: corner radius in pixels of the 1920 px wide slide."
-                    },
-                    "island": {
-                      "type": "boolean",
-                      "description": "screen: draw a Dynamic Island."
-                    },
-                    "background": {
-                      "type": "string",
-                      "description": "screen: color behind the picture, #RRGGBB."
-                    },
-                    "style": {
-                      "type": "object",
-                      "description": "timer, timerResult.",
-                      "properties": {
-                        "font": {
-                          "type": "string",
-                          "description": "Family, e.g. Geist Mono."
-                        },
-                        "weight": {
-                          "type": "string",
-                          "enum": [
-                            "thin",
-                            "extralight",
-                            "light",
-                            "regular",
-                            "medium",
-                            "semibold",
-                            "bold",
-                            "extrabold",
-                            "black"
-                          ]
-                        },
-                        "size": {
-                          "type": "number",
-                          "description": "Pixels on the 1920 px wide slide."
-                        },
-                        "letterSpacing": {
-                          "type": "number",
-                          "description": "Percent of the font size, as in Figma."
-                        },
-                        "color": {
-                          "type": "string",
-                          "description": "#RRGGBB"
-                        },
-                        "align": {
-                          "type": "string",
-                          "enum": [
-                            "left",
-                            "center",
-                            "right"
-                          ]
-                        }
-                      }
-                    }
-                  }
-                }
+                "items": "{{block}}"
+              },
+              "animations": {
+                "type": "array",
+                "description": "Animation steps in the order they run; replaces all steps of the slide, so include those that should stay, with their id. [] removes all.",
+                "items": "{{animation}}"
+              },
+              "transition": "{{transition}}",
+              "advanceAfterMs": {
+                "type": "number",
+                "description": "Go on to the next slide by itself this many milliseconds after the last animation. A key press still goes on at once. Only if the user wants it. -1: wait for a click again (the default)."
               }
             }
           }
@@ -673,7 +655,7 @@
         },
         "fadeMs": {
           "type": "integer",
-          "description": "Cross-fade between slides in milliseconds, usually 300."
+          "description": "Cross-fade between slides without a transition of their own, in milliseconds, usually 300."
         },
         "resetResultsKey": {
           "description": "One key or several, e.g. \"g\" or [\"2\", \"pagedown\"]. Single characters or: space, return, enter, tab, esc, delete, left, right, up, down, pageup, pagedown, home, end, f1–f12, num0–num9.",
@@ -705,7 +687,7 @@
   {
     "name": "render_slides",
     "title": "Folien ansehen",
-    "description": "Pictures of slides with their blocks, to check positions. Timers show 0:00, results ?:?? and phones a placeholder.",
+    "description": "Pictures of slides with their blocks, to check positions. Timers show 0:00, results ?:?? and phones a placeholder. Animated slides are shown after their last step.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -725,6 +707,11 @@
         "width": {
           "type": "integer",
           "description": "Pixels, 320–960; up to 1920 for a single slide. Default 960."
+        },
+        "step": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Show the slides after this many clicks instead; 0 is how they look when they appear."
         }
       },
       "required": [
@@ -741,7 +728,7 @@
   {
     "name": "check_presentation",
     "title": "Präsentation prüfen",
-    "description": "Finds mistakes that would show up while presenting: missing pictures, wrong size, blocks outside the slide, missing timers, missing or conflicting keys, slides without notes.",
+    "description": "Finds mistakes that would show up while presenting: missing pictures, wrong size, blocks outside the slide, invisible elements, missing timers, missing or conflicting keys, slides without notes.",
     "inputSchema": {
       "type": "object",
       "properties": {

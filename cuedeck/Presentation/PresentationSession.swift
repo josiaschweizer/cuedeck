@@ -234,7 +234,7 @@ final class PresentationSession: NSObject, NSWindowDelegate {
         projectorWindow = nil
         presenterWindow = nil
         NSCursor.setHiddenUntilMouseMoves(false)
-        controller.images.close()
+        controller.close()
         controller.sources.stop()
         documentWindow?.makeKeyAndOrderFront(nil)
         onEnd(controller.index)

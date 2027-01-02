@@ -61,7 +61,7 @@ test("added and removed slides on both sides", () => {
 
 test("a slide can lose its picture and media in blocks are uploaded", () => {
     const base = deck("a");
-    const block = { id: "i", type: "image", x: 0, y: 0, w: 10, h: 10, media: pathOf("photo") };
+    const block = { id: "i", type: "image", x: 0, y: 0, w: 10, h: 10, properties: { media: pathOf("photo") } };
     const slides = [{ id: "a", background: { color: "#336699" }, notes: "", hidden: false, blocks: [block] }];
     const mine = { ...base, project: { ...base.project, slides } };
     expect(changesBetween(base, mine)).toMatchObject({ slides: [{ position: 0 }], newMedia: [pathOf("photo")] });

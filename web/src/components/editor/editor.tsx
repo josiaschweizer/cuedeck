@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type DragEvent } from "react";
 import { Presentation, blockedNotice, type PresentationStart } from "@/components/presentation/presentation";
-import { BlockContext, type BlockContextValue } from "@/components/stage/block-context";
+import { BlockContext, type BlockContextValue } from "@/blocks/block-context";
 import { SettingsDialog } from "@/components/ui/settings-dialog";
 import { slotTitle } from "@/lib/project";
 import { enterFullscreen, openProjectorWindow } from "@/lib/projector-window";
@@ -37,6 +37,7 @@ export function Editor() {
     const status = useDeck((state) => state.status);
     const project = useDeck((state) => state.project);
     const results = useDeck((state) => state.results);
+    const assets = useDeck((state) => state.assets);
     const canEdit = useCanEdit();
     const showsInspector = useEditor((state) => state.showsInspector);
     const index = useSlideIndex();
@@ -51,8 +52,9 @@ export function Editor() {
             timerText: () => "0:00",
             result: (id) => (id ? (results[id] ?? null) : null),
             sourceTitle: (id) => (id ? project.sources[id]?.label || slotTitle(project, id) : "Bildschirm"),
+            media: assets,
         }),
-        [project, results],
+        [project, results, assets],
     );
 
     /** Full screen and new windows are only allowed directly in the click, so they start here. */

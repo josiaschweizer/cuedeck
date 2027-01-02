@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupField } from "@/blocks/shared/group-field";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,7 @@ import { addGroup, addSlot, addTimer, slotTitle, sortedSlots, sortedTimers, type
 import { formatTime } from "@/lib/timers";
 import { edit, useDeck } from "@/state/deck-store";
 import { showTab, useEditor, type InspectorTab } from "@/state/editor-store";
-import { BlockTab, GroupField } from "./block-tab";
+import { BlockTab } from "./block-tab";
 
 const tabs: [InspectorTab, string][] = [
     ["block", "Baustein"],

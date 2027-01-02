@@ -26,13 +26,13 @@ The app runs on macOS 26 Tahoe, is written in Swift and SwiftUI, and needs neith
 
 ## Functional requirements
 
-18 of 23 requirements are Must; without them the race on slide 02 and the recap on slide 32 do not work. Should and Could only if time permits.
+19 of 24 requirements are Must; without them the race on slide 02 and the recap on slide 32 do not work. Should and Could only if time permits.
 
 | ID | Area | Requirement | Priority | Acceptance criterion |
 | --- | --- | --- | --- | --- |
 | F1 | Slides | Import SVG slides: pick multiple files or a folder, order by file name | Must | 33 SVGs appear in the right order and sharp on the projector |
 | F2 | Slides | Replace individual slides, keeping notes and blocks | Should | After replacing a slide, notes and blocks are still in the same place |
-| F3 | Slides | Reorder, delete, hide slides | Could | A hidden slide is skipped while presenting |
+| F3 | Slides | New blank slides with a background color; duplicate, reorder, delete, hide slides | Must | A hidden slide is skipped while presenting; each change is one undo step |
 | F4 | Navigation | Next and previous via clicker, arrow keys, Page Up/Page Down, space bar and mouse click; number + Enter jumps directly | Must | "22" + Enter shows slide 22 |
 | F5 | Navigation | Cross-fade between slides, adjustable duration, default 300 ms; blocks fade along | Must | No hard cut; a live picture keeps running during the fade |
 | F6 | Display | Full-screen presentation on the projector, 16:9 letterboxed for other formats, mouse cursor hidden | Must | Slide fills the projector without distortion |
@@ -51,8 +51,10 @@ The app runs on macOS 26 Tahoe, is written in Swift and SwiftUI, and needs neith
 | F19 | Settings | Freely configurable key bindings: every action (next, previous, start group, stop timer, reset, …) gets any number of keys; stored locally, exportable and importable | Must | A clicker key can be assigned to an action via "press key"; exported settings work on another Mac |
 | F20 | File | Project as a single file with its own extension, containing everything: slides, notes, blocks, timers, results | Must | File copied to another Mac and opened: everything is there |
 | F21 | File | Autosave | Must | After a crash at most the last change is missing |
-| F22 | Extensibility | Add new block types without rework (block registry) | Should | A new type only needs a new file and a registry entry |
+| F22 | Extensibility | Everything on a slide is an encapsulated block behind one interface ([BLOCKS.md](BLOCKS.md)), so users may write their own later | Must | A new type only needs its own folder and a registry entry; no shared code asks for a type |
 | F23 | Navigation | Slide overview grid for quick jumping | Could | Clicking a thumbnail opens that slide |
+| F24 | Animation | Steps per slide for any block: appear, disappear, change, emphasize; on click, with or after the step before; texts line by line | Must | "Next" runs the steps before it changes the slide; "back" goes back one step |
+| F25 | Transitions | Per slide: none, cross-fade, push, cover, wipe or magic move, with direction, duration and curve; optionally going on by itself | Must | Blocks on both slides move to their new place while live pictures go on; a key press during a transition shows the new slide and skips nothing |
 
 ## Non-functional requirements
 
@@ -169,9 +171,9 @@ Setup:
 ## Out of scope
 
 As of the analysis, the app plays finished slides and does not edit them. On 2027-01-01 Josia decided that Cuedeck should
-become a full presentation app with its own slides and animations; the file format is ready for it. Not planned at first:
+become a full presentation app with its own slides and animations. Designing slides with text, shapes, lines and images is built on
+the Mac (F3, F10, F11, F22), and so are animations of single blocks (F24) and transitions between slides (F25). Not planned at first:
 
-- Editing slide content or animations within slides; that stays in Figma, the app only cross-fades between slides
 - Windows, Linux, web or iPad; Janik and Ben rehearse with the deck in Figma Slides
 - Backup videos in the tool
 - Analysis or list of race results; results only appear on slide 32

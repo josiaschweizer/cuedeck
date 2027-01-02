@@ -74,7 +74,18 @@ test("an old file is saved in the new format without losing anything", async () 
     expect(json(entries["results.json"])).toEqual({ results: { t: 12.5, u: null }, revision: 3 });
     const slide = json(entries["slides/a-b--.json"]);
     expect(slide).toMatchObject({ notes: "**Notiz**", hidden: true, figmaId: "1:2" });
-    expect(slide.blocks).toEqual(oldProject.slides[0].blocks?.slice(0, 2));
+    expect(slide.blocks).toEqual([
+        {
+            id: "b1",
+            type: "timer",
+            x: 1,
+            y: 2,
+            w: 3,
+            h: 4,
+            properties: { timer: "t", style: { color: "#fff", glow: 9 } },
+        },
+        { id: "b2", type: "hologram", x: "wrong", y: 2, w: 3, h: 4, properties: { data: { k: [1] } } },
+    ]);
     expect(slide.unreadable).toEqual({ blocks: ["no block"] });
     expect(slide.file).toBeUndefined();
     expect(entries[slide.picture]).toEqual(png);
@@ -117,7 +128,9 @@ test("a slide without a picture, new elements and animations survive", async () 
         background: { color: "#336699" },
         notes: "",
         hidden: false,
-        blocks: [{ id: "e", type: "shape", x: 1, y: 2, w: 3, h: 4, shape: "ellipse", stroke: { width: 4 } }],
+        blocks: [
+            { id: "e", type: "shape", x: 1, y: 2, w: 3, h: 4, properties: { shape: "ellipse", stroke: { width: 4 } } },
+        ],
         animations: [{ id: "n", element: "e", effect: "fade", trigger: "click", durationMs: 400 }],
         transition: { effect: "push", direction: "left" },
     };
@@ -144,4 +157,15 @@ test("slide ids become safe and unique file names", () => {
         "slide-2",
         "a-b--",
     ]);
+});
+
+test("keeps transitions and automatic advance, also fields it does not know", async () => {
+    const slide = { id: "a", transition: { effect: "magic", durationMs: 800, future: 1 }, advanceAfterMs: 2500 };
+    const { project, assets } = await readDeck(
+        await archive({
+            "presentation.json": bytes(JSON.stringify({ version: 2, projectId: "t", slides: ["a"] })),
+            "slides/a.json": bytes(JSON.stringify(slide)),
+        }),
+    );
+    expect(json((await entriesOf(await writeDeck(project, assets)))["slides/a.json"])).toMatchObject(slide);
 });

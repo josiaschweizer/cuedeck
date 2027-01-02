@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import SwiftUI
 
@@ -17,20 +16,6 @@ nonisolated struct SlideSurface: Equatable {
     }
 
     var color: Color { background.flatMap(Color.init(hex:)) ?? .black }
-
-    /// A tiny picture in the background color, so that slides without a picture fade like all others.
-    @MainActor var colorImage: CGImage? {
-        let size = (width: 16, height: 9)
-        guard
-            let context = CGContext(
-                data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0,
-                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        else { return nil }
-        context.setFillColor(NSColor(color).cgColor)
-        context.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
-        return context.makeImage()
-    }
 }
 
 nonisolated extension CuedeckDocument {

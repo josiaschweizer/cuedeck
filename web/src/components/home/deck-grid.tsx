@@ -3,8 +3,11 @@
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { BlockContext, type BlockContextValue } from "@/blocks/block-context";
 import { SlideThumbnail } from "@/components/stage/slide-thumbnail";
 import { Button } from "@/components/ui/button";
+import type { MediaBytes } from "@/lib/media";
+import type { Block, SlideAnimation } from "@/lib/project";
 
 export function DeckGrid({ title, children }: { title?: string; children: ReactNode }) {
     return (
@@ -20,7 +23,18 @@ export interface Cover {
     bytes?: Uint8Array<ArrayBuffer>;
     /** Without a picture. */
     background?: string;
+    blocks: Block[];
+    animations?: SlideAnimation[];
+    /** Files of the presentation by path, at least those of `blocks`. */
+    media: Record<string, MediaBytes>;
 }
+
+const coverContext = ({ media }: Cover): BlockContextValue => ({
+    timerText: () => "0:00",
+    result: () => null,
+    sourceTitle: () => "Bildschirm",
+    media,
+});
 
 interface DeckTileProps {
     href: string;
@@ -72,7 +86,15 @@ export function DeckTile({
                         group-hover:border-accent"
                 >
                     {cover?.slide ? (
-                        <SlideThumbnail bytes={cover.slide.bytes} background={cover.slide.background} width={640} />
+                        <BlockContext value={coverContext(cover.slide)}>
+                            <SlideThumbnail
+                                bytes={cover.slide.bytes}
+                                background={cover.slide.background}
+                                blocks={cover.slide.blocks}
+                                animations={cover.slide.animations}
+                                width={640}
+                            />
+                        </BlockContext>
                     ) : (
                         <span className="flex aspect-video items-center justify-center text-muted">
                             {slideCount === 0 && "Noch keine Folien"}

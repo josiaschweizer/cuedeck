@@ -1,0 +1,189 @@
+[
+  {
+    "name": "An arrow comes in on click",
+    "blocks": [{ "id": "arrow", "type": "line", "x": 40, "y": 50, "w": 20, "h": 0 }],
+    "animations": [{ "id": "1", "element": "arrow", "effect": "move", "direction": "left", "durationMs": 400 }],
+    "clicks": 1, "durations": [0, 0.4],
+    "looks": [
+      { "group": 0, "time": "end", "blocks": { "arrow": { "isVisible": false } } },
+      { "group": 1, "time": 0, "blocks": { "arrow": { "isVisible": true, "dx": -62.5, "dy": 0 } } },
+      { "group": 1, "time": 0.2, "blocks": { "arrow": { "dx": -31.25, "opacity": 1 } } },
+      { "group": 1, "time": "end", "blocks": { "arrow": { "isVisible": true, "dx": 0 } } },
+      { "group": 2, "time": 0, "blocks": { "arrow": { "isVisible": true, "dx": 0 } } }
+    ],
+    "presses": [
+      { "press": "start", "at": 0, "step": 0, "isRunning": false },
+      { "press": "next", "at": 5, "step": 1, "isRunning": true },
+      { "press": "next", "at": 5.1, "step": 1, "isRunning": false },
+      { "press": "next", "at": 5.2, "leaves": true },
+      { "press": "previous", "at": 6, "step": 0, "isRunning": false },
+      { "press": "previous", "at": 7, "leaves": true }
+    ]
+  },
+  {
+    "name": "Triggers: with and after the previous step, with delays",
+    "blocks": [
+      { "id": "a", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 },
+      { "id": "b", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 },
+      { "id": "c", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 }
+    ],
+    "animations": [
+      { "id": "1", "element": "a", "trigger": "withPrevious", "durationMs": 1000, "curve": "linear" },
+      { "id": "2", "element": "b", "trigger": "withPrevious", "delayMs": 500, "durationMs": 1000, "curve": "linear" },
+      { "id": "3", "element": "c", "trigger": "afterPrevious", "delayMs": 100, "durationMs": 200, "curve": "linear" },
+      { "id": "4", "element": "a", "kind": "out", "durationMs": 100, "curve": "linear" }
+    ],
+    "clicks": 1, "durations": [1.8, 0.1],
+    "looks": [
+      { "group": 0, "time": -1, "blocks": { "a": { "isVisible": false }, "b": { "isVisible": false }, "c": { "isVisible": false } } },
+      { "group": 0, "time": 0.75, "blocks": { "a": { "opacity": 0.75 }, "b": { "opacity": 0.25 }, "c": { "isVisible": false } } },
+      { "group": 0, "time": 1.7, "blocks": { "a": { "opacity": 1 }, "b": { "opacity": 1 }, "c": { "opacity": 0.5 } } },
+      { "group": 1, "time": 0.05, "blocks": { "a": { "opacity": 0.5, "isVisible": true }, "c": { "opacity": 1 } } },
+      { "group": 1, "time": "end", "blocks": { "a": { "isVisible": false }, "b": { "isVisible": true } } }
+    ],
+    "presses": [
+      { "press": "start", "at": 10, "step": 0, "isRunning": true },
+      { "press": "next", "at": 10.5, "step": 0, "isRunning": false },
+      { "press": "next", "at": 10.6, "step": 1, "isRunning": true },
+      { "press": "next", "at": 20, "leaves": true }
+    ]
+  },
+  {
+    "name": "In, changed twice and out again; missing values stay",
+    "blocks": [{ "id": "a", "type": "image", "x": 10, "y": 10, "w": 20, "h": 20 }],
+    "animations": [
+      { "id": "1", "element": "a", "effect": "scale", "curve": "linear", "durationMs": 1000 },
+      { "id": "2", "element": "a", "kind": "change", "to": { "dx": 40, "scale": 2 }, "curve": "linear", "durationMs": 1000 },
+      { "id": "3", "element": "a", "kind": "change", "to": { "dy": -10, "opacity": 0.5 }, "curve": "linear", "durationMs": 1000 },
+      { "id": "4", "element": "a", "kind": "out", "effect": "wipe", "direction": "top", "curve": "linear", "durationMs": 1000 }
+    ],
+    "clicks": 4, "durations": [0, 1, 1, 1, 1],
+    "looks": [
+      { "group": 1, "time": 0.25, "blocks": { "a": { "scale": 0.25 } } },
+      { "group": 2, "time": 0.5, "blocks": { "a": { "dx": 20, "scale": 1.5, "opacity": 1 } } },
+      { "group": 3, "time": 0.5, "blocks": { "a": { "dx": 40, "dy": -5, "scale": 2, "opacity": 0.75 } } },
+      { "group": 4, "time": 0.25, "blocks": { "a": { "dx": 40, "reveal": { "edge": "top", "amount": 0.75 } } } },
+      { "group": 4, "time": "end", "blocks": { "a": { "isVisible": false } } }
+    ]
+  },
+  {
+    "name": "A text appears part by part",
+    "blocks": [{ "id": "t", "type": "text", "x": 0, "y": 0, "w": 50, "h": 30 }],
+    "parts": { "t": 3 },
+    "animations": [{ "id": "1", "element": "t", "byPart": true, "curve": "linear", "durationMs": 1000 }],
+    "clicks": 3, "durations": [0, 1, 1, 1],
+    "looks": [
+      { "group": 0, "time": "end", "blocks": { "t/0": { "isVisible": false }, "t/2": { "isVisible": false } } },
+      { "group": 2, "time": 0.5, "blocks": { "t/0": { "opacity": 1 }, "t/1": { "opacity": 0.5 }, "t/2": { "isVisible": false } } },
+      { "group": 3, "time": "end", "blocks": { "t/2": { "isVisible": true, "opacity": 1 } } }
+    ]
+  },
+  {
+    "name": "Parts that follow by themselves, then the whole text goes",
+    "blocks": [{ "id": "t", "type": "text", "x": 0, "y": 0, "w": 50, "h": 30 }],
+    "parts": { "t": 2 },
+    "animations": [
+      { "id": "1", "element": "t", "byPart": true, "trigger": "withPrevious", "delayMs": 500, "durationMs": 500 },
+      { "id": "2", "element": "t", "kind": "out", "durationMs": 0 }
+    ],
+    "clicks": 1, "durations": [2, 0],
+    "looks": [
+      { "group": 0, "time": 1.2, "blocks": { "t/0": { "isVisible": true }, "t/1": { "isVisible": false } } },
+      { "group": 1, "time": 0, "blocks": { "t/0": { "isVisible": false }, "t/1": { "isVisible": false } } }
+    ],
+    "presses": [
+      { "press": "start", "at": 0, "step": 0, "isRunning": true },
+      { "press": "next", "at": 3, "step": 1, "isRunning": false }
+    ]
+  },
+  {
+    "name": "Parts do not count for a block that has only one",
+    "blocks": [{ "id": "t", "type": "shape", "x": 0, "y": 0, "w": 50, "h": 30 }],
+    "animations": [{ "id": "1", "element": "t", "byPart": true }],
+    "clicks": 1, "durations": [0, 0.4],
+    "looks": [{ "group": 1, "time": "end", "blocks": { "t": { "isVisible": true } } }]
+  },
+  {
+    "name": "Dimming the rest lasts until the next click",
+    "blocks": [
+      { "id": "a", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 },
+      { "id": "b", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 },
+      { "id": "c", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 }
+    ],
+    "animations": [
+      { "id": "1", "element": "a", "kind": "emphasis", "effect": "dim", "curve": "linear", "durationMs": 1000 },
+      { "id": "2", "element": "b", "kind": "emphasis", "effect": "dim", "curve": "linear", "durationMs": 1000 },
+      { "id": "3", "element": "c", "kind": "emphasis", "effect": "pulse", "curve": "linear", "durationMs": 200 }
+    ],
+    "clicks": 3, "durations": [0, 1, 1, 1],
+    "looks": [
+      { "group": 1, "time": "end", "dimming": 1, "blocks": { "a": { "opacity": 1 }, "b": { "opacity": 0.25 }, "c": { "opacity": 0.25 } } },
+      { "group": 2, "time": 0.5, "dimming": 1, "blocks": { "a": { "opacity": 0.625 }, "b": { "opacity": 0.625 }, "c": { "opacity": 0.25 } } },
+      { "group": 3, "time": 0.1, "blocks": { "c": { "scale": 1.12 } } },
+      { "group": 3, "time": 0.5, "dimming": 0.5, "blocks": { "a": { "opacity": 0.625 }, "c": { "scale": 1 } } },
+      { "group": 3, "time": "end", "dimming": 0, "blocks": { "a": { "opacity": 1 }, "b": { "opacity": 1 }, "c": { "opacity": 1 } } }
+    ]
+  },
+  {
+    "name": "After the last step the dimming is gone in the final picture",
+    "blocks": [
+      { "id": "a", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 },
+      { "id": "b", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 }
+    ],
+    "animations": [{ "id": "1", "element": "a", "kind": "emphasis", "effect": "dim" }],
+    "clicks": 1, "durations": [0, 0.4],
+    "looks": [
+      { "group": 1, "time": "end", "dimming": 1, "blocks": { "b": { "opacity": 0.25 } } },
+      { "group": 2, "time": 0, "dimming": 0, "blocks": { "b": { "opacity": 1 } } }
+    ]
+  },
+  {
+    "name": "Steps without a block and unknown kinds are skipped, unknown effects fade",
+    "blocks": [{ "id": "a", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 }],
+    "animations": [
+      { "id": "1", "element": "gone" },
+      { "id": "2", "element": "a", "trigger": "withPrevious", "effect": "sparkle", "curve": "linear", "durationMs": 1000 },
+      { "id": "3", "element": "gone" },
+      { "id": "4", "element": "a", "kind": "explode" }
+    ],
+    "clicks": 1, "durations": [0, 1],
+    "looks": [{ "group": 1, "time": 0.5, "blocks": { "a": { "opacity": 0.5 } } }]
+  },
+  {
+    "name": "Curves",
+    "blocks": [{ "id": "a", "type": "text", "x": 0, "y": 0, "w": 10, "h": 10 }],
+    "animations": [
+      { "id": "1", "element": "a", "kind": "change", "to": { "dx": 100 }, "curve": "easeIn", "durationMs": 1000 },
+      { "id": "2", "element": "a", "kind": "change", "to": { "dx": 0 }, "curve": "easeOut", "durationMs": 1000 },
+      { "id": "3", "element": "a", "kind": "change", "to": { "dx": 100 }, "curve": "easeInOut", "durationMs": 1000 },
+      { "id": "4", "element": "a", "kind": "change", "to": { "dx": 0 }, "curve": "spring", "durationMs": 1000 }
+    ],
+    "clicks": 4, "durations": [0, 1, 1, 1, 1],
+    "looks": [
+      { "group": 1, "time": 0.5, "blocks": { "a": { "dx": 12.5 } } },
+      { "group": 2, "time": 0.5, "blocks": { "a": { "dx": 12.5 } } },
+      { "group": 3, "time": 0.25, "blocks": { "a": { "dx": 6.25 } } },
+      { "group": 4, "time": 0.3333333, "blocks": { "a": { "dx": -9.0224 } } },
+      { "group": 4, "time": "end", "blocks": { "a": { "dx": 0 } } }
+    ]
+  },
+  {
+    "name": "Coming in from every side, also turned and already moved",
+    "blocks": [
+      { "id": "a", "type": "shape", "x": 0, "y": 0, "w": 10, "h": 10 },
+      { "id": "b", "type": "shape", "x": 45, "y": 40, "w": 10, "h": 20, "rotation": 90 }
+    ],
+    "animations": [
+      { "id": "1", "element": "a", "effect": "move", "direction": "right" },
+      { "id": "2", "element": "a", "kind": "change", "to": { "dy": 50, "scale": 2 }, "trigger": "withPrevious", "durationMs": 0 },
+      { "id": "3", "element": "a", "kind": "out", "effect": "move", "direction": "bottom" },
+      { "id": "4", "element": "b", "effect": "move", "direction": "top" }
+    ],
+    "clicks": 3, "durations": [0, 0.4, 0.4, 0.4],
+    "looks": [
+      { "group": 1, "time": 0, "blocks": { "a": { "dx": 102.5, "dy": 50 } } },
+      { "group": 2, "time": 0.2, "blocks": { "a": { "dx": 0, "dy": 79.7222 } } },
+      { "group": 3, "time": 0, "blocks": { "b": { "dx": 0, "dy": -63.3333 } } }
+    ]
+  }
+]

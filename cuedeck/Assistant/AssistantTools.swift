@@ -20,13 +20,14 @@ struct AssistantTools {
 
     private func call(_ tool: String, _ arguments: AnyJSON) async throws -> AssistantReply {
         switch tool {
-        case "get_guide": .text(String(decoding: AssistantResources.data("guide.txt"), as: UTF8.self))
+        case "get_guide": .text(AssistantBlocks.guide())
         case "list_presentations": try listPresentations()
         case "open_presentation": try await openPresentation(arguments.decoded(as: OpenArguments.self))
         case "create_presentation": try await createPresentation(arguments.decoded(as: CreateArguments.self))
         case "get_presentation": try getPresentation(arguments.decoded(as: GetArguments.self))
         case "import_slides": try await importSlides(arguments.decoded(as: ImportArguments.self))
         case "apply_figma": try await applyFigma(arguments.decoded(as: FigmaArguments.self))
+        case "add_slides": try await addSlides(arguments.decoded(as: AddArguments.self))
         case "update_slides": try await updateSlides(arguments.decoded(as: UpdateArguments.self))
         case "arrange_slides": try await arrangeSlides(arguments.decoded(as: ArrangeArguments.self))
         case "update_settings": try await updateSettings(arguments.decoded(as: SettingsArguments.self))
@@ -145,6 +146,7 @@ struct AssistantTools {
                 var blocks: [Block]
                 var animations: [SlideAnimation]?
                 var transition: SlideTransition?
+                var advanceAfterMs: Double?
             }
             var presentation: String
             var title: String
@@ -165,7 +167,8 @@ struct AssistantTools {
                 number: index + 1, id: slide.id, figmaId: slide.figmaId, picture: slide.picture,
                 background: slide.background, hidden: slide.hidden,
                 notes: arguments.notes == false ? nil : slide.notes, blocks: slide.blocks,
-                animations: slide.animations.isEmpty ? nil : slide.animations, transition: slide.transition)
+                animations: slide.animations.isEmpty ? nil : slide.animations, transition: slide.transition,
+                advanceAfterMs: slide.advanceAfterMs)
         }
         return try json(
             Content(
@@ -178,6 +181,8 @@ struct AssistantTools {
         var presentation: String?
         var slides: [Int]
         var width: Int?
+        /// Clicks; nil is the end of each slide.
+        var step: Int?
     }
 
     private func renderSlides(_ arguments: RenderArguments) async throws -> AssistantReply {
@@ -186,7 +191,7 @@ struct AssistantTools {
         guard (1...6).contains(arguments.slides.count) else { throw AssistantError("Ask for 1 to 6 slides at a time.") }
         let indices = try Self.indices(arguments.slides, in: document.project)
         let width = min(max(arguments.width ?? 960, 320), indices.count == 1 ? 1920 : 960)
-        let pictures = await DeckRenderer.jpegs(of: indices, in: document, width: width)
+        let pictures = await DeckRenderer.jpegs(of: indices, in: document, width: width, step: arguments.step)
         return AssistantReply(
             content: indices.flatMap { index -> [AssistantReply.Content] in
                 guard let picture = pictures[index] else { return [.text("Slide \(index + 1): cannot be drawn")] }
@@ -272,12 +277,154 @@ struct AssistantTools {
         }
     }
 
+    /// A block with, for types that show a file, the file it should show.
+    struct NewBlock: Decodable {
+        private(set) var block: Block
+        let file: String?
+        private let hasHeight: Bool
+
+        init(from decoder: Decoder) throws {
+            block = try Block(from: decoder)
+            let isNested = block.properties["file"] != nil
+            file =
+                (isNested ? block.properties.removeValue(forKey: "file") : block.unknown.removeValue(forKey: "file"))?
+                .stringValue
+            hasHeight = try decoder.container(keyedBy: Key.self).contains(.h)
+        }
+
+        private enum Key: CodingKey { case h }
+
+        /// `contents` by the path of their file, `media` with everything that is in the presentation then.
+        func placed(with contents: [String: BlockContent], media: [String: Data]) throws -> Block {
+            guard let definition = BlockRegistry.definition(for: block) else {
+                throw AssistantError("There is no block type \"\(block.type)\".")
+            }
+            var block = block
+            if let content = file.flatMap({ contents[$0] }) {
+                guard content.block.type == block.type else {
+                    throw AssistantError("A block of the type \"\(block.type)\" cannot show a file.")
+                }
+                let given = block.properties
+                definition.replaceContent(of: &block, with: content)
+                block.properties.merge(given) { new, _ in new }
+            }
+            if !hasHeight, let height = definition.naturalHeight(of: block, media: media) { block.h = height }
+            return block
+        }
+    }
+
+    /// Reads the files of blocks. Happens before the change, because the user may have to allow the folder.
+    private func contents(for blocks: [NewBlock]) async throws -> [String: BlockContent] {
+        var contents: [String: BlockContent] = [:]
+        for path in Set(blocks.compactMap(\.file)) {
+            let url = try await FolderAccess.shared.url(at: path, client: client)
+            guard let content = BlockRegistry.content(ofFile: url) else {
+                throw AssistantError("Not a picture that Cuedeck can read: \(url.path)")
+            }
+            contents[path] = content
+        }
+        return contents
+    }
+
+    private static func media(of document: CuedeckDocument, with contents: [String: BlockContent]) -> [String: Data] {
+        contents.values.reduce(document.assets) { $0.merging($1.media) { current, _ in current } }
+    }
+
+    struct AddArguments: Decodable {
+        struct NewSlide: Decodable {
+            var copyOf: SlideReference?
+            var background: String?
+            var notes: String?
+            var hidden: Bool?
+            var blocks: [NewBlock]?
+            var animations: [SlideAnimation]?
+            var transition: SlideTransition?
+            /// Negative goes back to a click.
+            var advanceAfterMs: Double?
+        }
+        var presentation: String?
+        /// 0 is the beginning; nil the end.
+        var after: SlideReference?
+        var slides: [NewSlide]
+    }
+
+    private func addSlides(_ arguments: AddArguments) async throws -> AssistantReply {
+        let deck = try editableDeck(arguments.presentation)
+        let contents = try await contents(for: arguments.slides.flatMap { $0.blocks ?? [] })
+        let added = try await edit(deck, "\(arguments.slides.count) Folien hinzugefügt") { document in
+            let original = document.project
+            let media = Self.media(of: document, with: contents)
+            let position: Int
+            if case .number(0) = arguments.after {
+                position = 0
+            } else {
+                position = try arguments.after.map { try $0.index(in: original) + 1 } ?? original.slides.count
+            }
+            let new = try arguments.slides.map { description in
+                let source = try description.copyOf.map { original.slides[try $0.index(in: original)] }
+                var slide = source?.duplicate() ?? Slide(id: UUID().uuidString)
+                if source == nil { slide.background = SlideBackground(color: "#000000") }
+                if let color = description.background { try Self.setBackground(color, of: &slide) }
+                if let notes = description.notes { slide.notes = notes }
+                if let hidden = description.hidden { slide.hidden = hidden }
+                if let blocks = description.blocks {
+                    slide.blocks = try blocks.map { try $0.placed(with: contents, media: media) }
+                    // A copy with other blocks.
+                    let ids = Set(slide.blocks.map(\.id))
+                    slide.removeAnimations { !ids.contains($0.element) }
+                }
+                if let animations = description.animations { try Self.setAnimations(animations, of: &slide) }
+                try Self.setTransition(description.transition, advanceAfterMs: description.advanceAfterMs, of: &slide)
+                return slide
+            }
+            document.assets = media
+            document.project.slides.insert(contentsOf: new, at: position)
+            return new.enumerated().map { "Slide \(position + $0.offset + 1): id \($0.element.id)" }
+        }
+        return .text("Added \(added.count) slides.\n" + added.joined(separator: "\n"))
+    }
+
+    private static func setAnimations(_ animations: [SlideAnimation], of slide: inout Slide) throws {
+        slide.animations = animations
+        if let problem = AnimationCheck(slide).problems.first {
+            throw AssistantError("Nothing was changed: \(problem)")
+        }
+    }
+
+    /// nil leaves a value as it is.
+    private static func setTransition(
+        _ transition: SlideTransition?, advanceAfterMs: Double?, of slide: inout Slide
+    ) throws {
+        if var transition {
+            transition.durationMs = transition.durationMs ?? SlideTransition.standardDurations[transition.effect]
+            // The same as having none.
+            slide.transition = transition == SlideTransition() ? nil : transition
+        }
+        if let advanceAfterMs { slide.advanceAfterMs = advanceAfterMs < 0 ? nil : advanceAfterMs }
+        if transition != nil, let problem = TransitionCheck(slide).problems.first {
+            throw AssistantError("Nothing was changed: \(problem)")
+        }
+    }
+
+    private static func setBackground(_ color: String, of slide: inout Slide) throws {
+        guard Color(hex: color) != nil else { throw AssistantError("\"\(color)\" is not a color like #102030.") }
+        var background = slide.background ?? SlideBackground()
+        background.color = color
+        slide.background = background
+    }
+
     struct UpdateArguments: Decodable {
         struct Change: Decodable {
             var slide: SlideReference
             var notes: String?
             var hidden: Bool?
-            var blocks: [Block]?
+            var background: String?
+            var removePicture: Bool?
+            var blocks: [NewBlock]?
+            var animations: [SlideAnimation]?
+            var transition: SlideTransition?
+            /// Negative goes back to a click.
+            var advanceAfterMs: Double?
         }
         var presentation: String?
         var slides: [Change]
@@ -285,12 +432,28 @@ struct AssistantTools {
 
     private func updateSlides(_ arguments: UpdateArguments) async throws -> AssistantReply {
         let deck = try editableDeck(arguments.presentation)
+        let contents = try await contents(for: arguments.slides.flatMap { $0.blocks ?? [] })
         try await edit(deck, "\(arguments.slides.count) Folien bearbeitet") { document in
+            let media = Self.media(of: document, with: contents)
+            document.assets = media
             for change in arguments.slides {
                 let index = try change.slide.index(in: document.project)
                 if let notes = change.notes { document.project.slides[index].notes = notes }
                 if let hidden = change.hidden { document.project.slides[index].hidden = hidden }
-                if let blocks = change.blocks { document.project.slides[index].blocks = blocks }
+                if let color = change.background {
+                    try Self.setBackground(color, of: &document.project.slides[index])
+                }
+                if change.removePicture == true { document.project.slides[index].picture = nil }
+                if let blocks = change.blocks {
+                    document.project.slides[index].blocks = try blocks.map {
+                        try $0.placed(with: contents, media: media)
+                    }
+                }
+                if let animations = change.animations {
+                    try Self.setAnimations(animations, of: &document.project.slides[index])
+                }
+                try Self.setTransition(
+                    change.transition, advanceAfterMs: change.advanceAfterMs, of: &document.project.slides[index])
             }
         }
         return .text("Updated \(arguments.slides.count) slides.")
@@ -445,7 +608,9 @@ struct AssistantTools {
         // The user may have gone on working or started presenting meanwhile.
         try Self.requireEditable(deck)
         var updated = deck.document.wrappedValue
+        let before = updated.project
         let result = try change(&updated)
+        updated.project.updateBlocks(since: before)
         deck.document.wrappedValue = updated
         deck.undoManager?.setActionName(actionName)
         deck.report("\(client): \(actionName)")

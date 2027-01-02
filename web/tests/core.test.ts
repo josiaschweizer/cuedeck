@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "vitest";
-import { makeBlock } from "@/lib/block-types";
+import { makeBlock } from "@/blocks/registry";
 import { keyNames, readBindings, resolveKey, setProjectKeys } from "@/lib/keys";
 import { emptyProject, encodeJson, importBlocks, readProject, type Results } from "@/lib/project";
 import { resizeFrame, snapFrame } from "@/lib/snapping";
@@ -45,7 +45,7 @@ test("unknown fields are kept, malformed blocks are set aside", () => {
     assert.equal(saved.future, 1);
     assert.equal(saved.slides[0].extra, true);
     assert.equal(saved.slides[0].blocks.length, 1);
-    assert.equal(saved.slides[0].blocks[0].glow, 2);
+    assert.equal(saved.slides[0].blocks[0].properties.glow, 2);
     assert.deepEqual(saved.slides[0].unreadable, { blocks: [5, {}] });
 });
 
@@ -56,7 +56,7 @@ test("importing blocks for a missing slide fails", () => {
 test("a new timer block brings its timer and group", () => {
     const project = emptyProject();
     const block = makeBlock(project, "timer", 0, 0);
-    assert.equal(project.timers[block.timer ?? ""].group, "group1");
+    assert.equal(project.timers[String(block.properties.timer)].group, "group1");
     assert.equal(block.x, 0);
 });
 

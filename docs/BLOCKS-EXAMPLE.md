@@ -38,28 +38,28 @@ Contents of [`blocks-example.json`]:
 {
   "slides": {
     "2": [
-      { "id": "s02-phoneA", "type": "screen", "source": "phoneA",
-        "x": 18.0208, "y": 19.0741, "w": 18.125, "h": 69.2593, "fill": "fill", "radius": 54, "island": true },
-      { "id": "s02-phoneB", "type": "screen", "source": "phoneB",
-        "x": 63.8542, "y": 19.0741, "w": 18.125, "h": 69.2593, "fill": "fill", "radius": 54, "island": true },
-      { "id": "s02-timerA", "type": "timer", "timer": "googleMaps",
-        "x": 39.5833, "y": 41.8519, "w": 20.8333, "h": 7.7778,
-        "style": { "font": "Geist Mono", "weight": "medium", "size": 72, "letterSpacing": -2,
-                   "color": "#F3F6EC", "align": "center" } },
-      { "id": "s02-timerB", "type": "timer", "timer": "findMySpot",
-        "x": 39.5833, "y": 50.3704, "w": 20.8333, "h": 7.7778,
-        "style": { "font": "Geist Mono", "weight": "medium", "size": 72, "letterSpacing": -2,
-                   "color": "#C7ED16", "align": "center" } }
+      { "id": "s02-phoneA", "type": "screen", "x": 18.0208, "y": 19.0741, "w": 18.125, "h": 69.2593,
+        "properties": { "source": "phoneA", "fill": "fill", "radius": 54, "island": true } },
+      { "id": "s02-phoneB", "type": "screen", "x": 63.8542, "y": 19.0741, "w": 18.125, "h": 69.2593,
+        "properties": { "source": "phoneB", "fill": "fill", "radius": 54, "island": true } },
+      { "id": "s02-timerA", "type": "timer", "x": 39.5833, "y": 41.8519, "w": 20.8333, "h": 7.7778,
+        "properties": { "timer": "googleMaps",
+          "style": { "font": "Geist Mono", "weight": "medium", "size": 72, "letterSpacing": -2,
+                     "color": "#F3F6EC", "align": "center" } } },
+      { "id": "s02-timerB", "type": "timer", "x": 39.5833, "y": 50.3704, "w": 20.8333, "h": 7.7778,
+        "properties": { "timer": "findMySpot",
+          "style": { "font": "Geist Mono", "weight": "medium", "size": 72, "letterSpacing": -2,
+                     "color": "#C7ED16", "align": "center" } } }
     ],
     "32": [
-      { "id": "s32-resultA", "type": "timerResult", "timer": "googleMaps", "placeholder": "?:??",
-        "x": 5.4167, "y": 35.1852, "w": 40.625, "h": 31.2963,
-        "style": { "font": "Geist Mono", "weight": "light", "size": 260, "letterSpacing": -3,
-                   "color": "#F3F6EC", "align": "left" } },
-      { "id": "s32-resultB", "type": "timerResult", "timer": "findMySpot", "placeholder": "?:??",
-        "x": 51.25, "y": 35.1852, "w": 40.625, "h": 31.2963,
-        "style": { "font": "Geist Mono", "weight": "light", "size": 260, "letterSpacing": -3,
-                   "color": "#C7ED16", "align": "left" } }
+      { "id": "s32-resultA", "type": "timerResult", "x": 5.4167, "y": 35.1852, "w": 40.625, "h": 31.2963,
+        "properties": { "timer": "googleMaps", "placeholder": "?:??",
+          "style": { "font": "Geist Mono", "weight": "light", "size": 260, "letterSpacing": -3,
+                     "color": "#F3F6EC", "align": "left" } } },
+      { "id": "s32-resultB", "type": "timerResult", "x": 51.25, "y": 35.1852, "w": 40.625, "h": 31.2963,
+        "properties": { "timer": "findMySpot", "placeholder": "?:??",
+          "style": { "font": "Geist Mono", "weight": "light", "size": 260, "letterSpacing": -3,
+                     "color": "#C7ED16", "align": "left" } } }
     ]
   },
   "timerGroups": {
@@ -82,7 +82,9 @@ Slides 2 and 32 match the Figma deck exactly (measured on the 1920 × 1080 canva
 
 ## Fields
 
-**All blocks:** `id` (free, unique), `type`, `x`, `y`, `w`, `h` as percentages of the slide (1920 × 1080). `x`/`y` is the top-left corner.
+**All blocks:** `id` (free, unique), `type`, `x`, `y`, `w`, `h` as percentages of the slide (1920 × 1080). `x`/`y` is the top-left corner. The fields in the table below are in `properties`. The older form with these fields directly in the block still loads.
+
+The other types (`text`, `shape`, `line`, `image`) are described in [FILE-FORMAT.md](FILE-FORMAT.md), the interface behind all of them in [BLOCKS.md](BLOCKS.md).
 
 | Type | Fields | Display |
 | --- | --- | --- |

@@ -1,30 +1,30 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import { blockPresets, isPreset } from "@/blocks/registry";
 import { Button } from "@/components/ui/button";
-import { blockTypes } from "@/lib/block-types";
 import { addBlock } from "@/state/editor-store";
 
 const dragPrefix = "cuedeck-block:";
 
-/** The block type of a dropped text, or null for any other text. */
-export function droppedBlockType(data: DataTransfer): string | null {
+/** The preset of a dropped text, or null for any other text. */
+export function droppedPreset(data: DataTransfer): string | null {
     const text = data.getData("text/plain");
-    const type = text.startsWith(dragPrefix) ? text.slice(dragPrefix.length) : "";
-    return Object.hasOwn(blockTypes, type) ? type : null;
+    const id = text.startsWith(dragPrefix) ? text.slice(dragPrefix.length) : "";
+    return isPreset(id) ? id : null;
 }
 
 export function BlockPalette({ isDisabled }: { isDisabled: boolean }) {
     return (
         <div className="flex flex-wrap items-center gap-2 px-6 pt-4 pb-1">
-            {Object.entries(blockTypes).map(([type, { title }]) => (
+            {blockPresets.map(({ id, title }) => (
                 <Button
-                    key={type}
+                    key={id}
                     draggable={!isDisabled}
                     disabled={isDisabled}
                     title={`${title} hinzufügen: klicken oder auf die Folie ziehen`}
-                    onClick={() => addBlock(type)}
-                    onDragStart={(event) => event.dataTransfer.setData("text/plain", dragPrefix + type)}
+                    onClick={() => addBlock(id)}
+                    onDragStart={(event) => event.dataTransfer.setData("text/plain", dragPrefix + id)}
                 >
                     <Plus size={14} />
                     {title}

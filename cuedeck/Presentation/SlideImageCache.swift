@@ -1,12 +1,13 @@
 import AppKit
 import OSLog
+import SwiftUI
 import WebKit
 
 private let log = Logger(subsystem: "ch.josia.cuedeck", category: "SlideImageCache")
 
 /// The projector and presenter view show finished bitmaps instead of live-rendered SVGs: one hidden WKWebView
-/// renders each SVG slide once at projector resolution (≈ 100–200 ms), after which a slide change is only a
-/// Core Animation cross-fade. The most recently used slides are cached; neighbors are rendered ahead.
+/// renders each SVG slide once at projector resolution (≈ 100–200 ms), after which a slide change only moves
+/// and blends finished pictures. The most recently used slides are cached; neighbors are rendered ahead.
 final class SlideImageCache {
     private var slides: [SlideSurface]
     /// Bitmap width in pixels (projector resolution, fitted to 16:9).
@@ -25,6 +26,16 @@ final class SlideImageCache {
         self.pixelWidth = max(pixelWidth, 640)
     }
 
+    /// The background of a slide without a picture.
+    func color(of index: Int) -> Color? {
+        slides.indices.contains(index) && slides[index].data == nil ? slides[index].color : nil
+    }
+
+    /// Whether a slide can be shown at once.
+    func isReady(_ index: Int) -> Bool {
+        images[index] != nil || !slides.indices.contains(index) || color(of: index) != nil
+    }
+
     func cached(_ index: Int) -> CGImage? {
         guard let image = images[index] else { return nil }
         touch(index)
@@ -35,7 +46,7 @@ final class SlideImageCache {
     func image(_ index: Int) async -> CGImage? {
         if let image = cached(index) { return image }
         guard slides.indices.contains(index) else { return nil }
-        guard let data = slides[index].data else { return slides[index].colorImage }
+        guard let data = slides[index].data else { return nil }
         if let running = inFlight[index] { return await running.value }
 
         let requestGeneration = generation

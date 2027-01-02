@@ -78,6 +78,13 @@ struct PresentationCommands: Commands {
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(startPresentation == nil)
             Divider()
+            Button("Neue Folie") { documentActions?.addSlide?() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(documentActions?.addSlide == nil)
+            Button("Folie duplizieren") { documentActions?.duplicateSlide?() }
+                .disabled(documentActions?.duplicateSlide == nil)
+            Button("Folie löschen") { documentActions?.deleteSlide?() }
+                .disabled(documentActions?.deleteSlide == nil)
             Button(documentActions?.currentSlideHidden == true ? "Folie einblenden" : "Folie ausblenden") {
                 documentActions?.toggleSlideHidden?()
             }
@@ -102,11 +109,36 @@ struct BlockCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button("Baustein duplizieren") { documentActions?.duplicateBlock?() }
+            Button("Baustein duplizieren") { documentActions?.duplicateBlocks() }
                 .keyboardShortcut("d", modifiers: .command)
-                .disabled(documentActions?.duplicateBlock == nil)
-            Button("Baustein löschen") { documentActions?.deleteBlock?() }
-                .disabled(documentActions?.deleteBlock == nil)
+                .disabled(count == 0)
+            Button("Baustein löschen") { documentActions?.deleteBlocks() }
+                .disabled(count == 0)
+        }
+        CommandMenu("Anordnen") {
+            ForEach(BlockArrangement.order) { button($0) }
+            Divider()
+            ForEach(BlockArrangement.alignment) { button($0) }
+            Divider()
+            ForEach(BlockArrangement.spacing) { button($0) }
+        }
+    }
+
+    private var count: Int { documentActions?.selectedCount ?? 0 }
+
+    private func button(_ arrangement: BlockArrangement) -> some View {
+        Button(arrangement.title, systemImage: arrangement.systemImage) { documentActions?.arrange(arrangement) }
+            .keyboardShortcut(shortcut(for: arrangement))
+            .disabled(count < arrangement.minimumCount)
+    }
+
+    private func shortcut(for arrangement: BlockArrangement) -> KeyboardShortcut? {
+        switch arrangement {
+        case .forward: KeyboardShortcut(.upArrow, modifiers: [.command, .option])
+        case .backward: KeyboardShortcut(.downArrow, modifiers: [.command, .option])
+        case .toFront: KeyboardShortcut(.upArrow, modifiers: [.command, .option, .shift])
+        case .toBack: KeyboardShortcut(.downArrow, modifiers: [.command, .option, .shift])
+        default: nil
         }
     }
 }
